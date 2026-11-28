@@ -10,10 +10,6 @@ export class HttpFetchError extends Error {
   }
 }
 
-/**
- * Safely fetches and parses JSON responses, defending against HTML fallback pages
- * (e.g., proxy 502/404 pages starting with '<html>') that would otherwise crash JSON.parse.
- */
 export async function safeFetchJson<T>(
   input: RequestInfo | URL,
   init?: RequestInit
@@ -22,15 +18,11 @@ export async function safeFetchJson<T>(
   const contentType = response.headers.get('content-type') || '';
   const rawText = await response.text();
 
-  if (!contentType.includes('application/json')) {
-    const trimmed = rawText.trim();
-    if (trimmed.startsWith('<')) {
-      throw new HttpFetchError(
-        `Service temporarily returned an HTML error page (HTTP ${response.status}). Please retry.`,
-        response.status,
-        response.status === 429
-      );
-    }
+  if (!contentType.includes('application/json') && rawText.trim().startsWith('<')) {
+    throw new HttpFetchError(
+      `Service temporarily returned an HTML response (HTTP ${response.status}). Please retry.`,
+      response.status
+    );
   }
 
   let parsed: unknown = null;
@@ -40,8 +32,7 @@ export async function safeFetchJson<T>(
     } catch {
       throw new HttpFetchError(
         `Received unreadable server response (HTTP ${response.status}). Please retry.`,
-        response.status,
-        response.status === 429
+        response.status
       );
     }
   }
@@ -52,7 +43,7 @@ export async function safeFetchJson<T>(
       isQuotaExceeded?: boolean;
     };
     const isQuotaExceeded = Boolean(errObj.isQuotaExceeded);
-    if (isQuotaExceeded) {
+    if (isQuotaExceeded && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
     }
     throw new HttpFetchError(

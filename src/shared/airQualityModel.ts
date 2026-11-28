@@ -1,213 +1,123 @@
-export type SensitiveGroup =
-  | 'children'
-  | 'elderly'
-  | 'respiratory'
-  | 'pregnant'
-  | 'athletes';
+import {
+  CAR_CO2_GRAMS_PER_KM,
+  CAR_NOX_GRAMS_PER_KM,
+  WHO_24H_PM25_LIMIT,
+  type AirQualitySnapshot,
+  type AqiIndexMetric,
+  type AqiScale,
+  type AqiSeverityInfo,
+  type ChoiceToggleState,
+  type CleanSanctuary,
+  type DailyWindowAnalysis,
+  type GeoCoordinates,
+  type HouseholdProfile,
+  type HourlyAirQualityPoint,
+  type HourlyWeatherPoint,
+  type ImpactMetrics,
+  type InversionRiskAssessment,
+  type InversionSeverity,
+  type RouteComparison,
+  type WeatherSnapshot,
+} from './types.ts';
 
-export type CommuteMode = 'gas_car' | 'hybrid_ev' | 'public_transit' | 'walk_bike';
+export * from './types.ts';
 
-export type HeatingSource = 'wood_coal' | 'natural_gas' | 'electric_heat_pump';
+const US_EPA_BANDS: Array<{ max: number; info: AqiSeverityInfo }> = [
+  {
+    max: 50,
+    info: {
+      level: 'Excellent',
+      hex: '#047857',
+      maskAdvice: 'Standard outdoor air; no respirator needed for most residents.',
+    },
+  },
+  {
+    max: 100,
+    info: {
+      level: 'Moderate',
+      hex: '#b45309',
+      maskAdvice: 'Sensitive children and seniors should keep high-exertion outdoor play brief.',
+    },
+  },
+  {
+    max: 150,
+    info: {
+      level: 'Sensitive Risk',
+      hex: '#c2410c',
+      maskAdvice: 'Wear a well-fitted KN95/N95 mask outdoors for sensitive groups and limit outdoor cardio.',
+    },
+  },
+  {
+    max: 200,
+    info: {
+      level: 'Unhealthy',
+      hex: '#be123c',
+      maskAdvice: 'N95/FFP2 masks strongly advised for all outdoor errands; keep windows sealed.',
+    },
+  },
+  {
+    max: Infinity,
+    info: {
+      level: 'Severe',
+      hex: '#991b1b',
+      maskAdvice: 'Hazardous smog: stay indoors with active HEPA filtration and use N95 masks if travel is unavoidable.',
+    },
+  },
+];
 
-export type FiltrationLevel = 'none' | 'diy_merv13' | 'hepa_purifier';
+const UAQI_BANDS: Array<{ min: number; info: AqiSeverityInfo }> = [
+  {
+    min: 80,
+    info: {
+      level: 'Excellent',
+      hex: '#047857',
+      maskAdvice: 'Clean air window; safe for outdoor family activities and cross-ventilation.',
+    },
+  },
+  {
+    min: 60,
+    info: {
+      level: 'Moderate',
+      hex: '#0f766e',
+      maskAdvice: 'Acceptable air quality; sensitive respiratory groups should monitor symptoms.',
+    },
+  },
+  {
+    min: 40,
+    info: {
+      level: 'Sensitive Risk',
+      hex: '#b45309',
+      maskAdvice: 'Moderate winter haze; consider KN95/N95 for children, elderly, and asthma-prone commuters.',
+    },
+  },
+  {
+    min: 20,
+    info: {
+      level: 'Unhealthy',
+      hex: '#c2410c',
+      maskAdvice: 'High pollution load: wear N95/FFP2 outdoors and run indoor HEPA filtration.',
+    },
+  },
+  {
+    min: -Infinity,
+    info: {
+      level: 'Severe',
+      hex: '#991b1b',
+      maskAdvice: 'Severe smog alert: avoid outdoor exertion, seal drafts, and filter indoor air continuously.',
+    },
+  },
+];
 
-export interface HouseholdProfile {
-  householdName: string;
-  householdSize: number;
-  sensitiveGroups: SensitiveGroup[];
-  commuteMode: CommuteMode;
-  dailyCommuteKm: number;
-  heatingSource: HeatingSource;
-  filtrationLevel: FiltrationLevel;
-  homeSizeSqM: number;
-}
-
-export const DEFAULT_HOUSEHOLD_PROFILE: HouseholdProfile = {
-  householdName: 'Rivera Family',
-  householdSize: 4,
-  sensitiveGroups: ['children', 'elderly'],
-  commuteMode: 'gas_car',
-  dailyCommuteKm: 18,
-  heatingSource: 'natural_gas',
-  filtrationLevel: 'diy_merv13',
-  homeSizeSqM: 110,
+const INVERSION_SUMMARIES: Record<InversionSeverity, string> = {
+  Severe:
+    'Strong winter inversion trap: stagnant cold air under high pressure is locking exhaust and heating particles near ground level.',
+  High:
+    'Elevated trapping risk: weak surface winds and cool air are slowing pollution dispersion until midday warming.',
+  Moderate:
+    'Moderate dispersion: pollutants may pool during evening rush hour and calm overnight cooling.',
+  Low:
+    'Favorable atmospheric mixing: current wind and pressure help disperse urban emissions.',
 };
-
-export interface GeoCoordinates {
-  lat: number;
-  lng: number;
-}
-
-export interface PollutantMetric {
-  code: string;
-  displayName: string;
-  fullName: string;
-  value: number;
-  units: string;
-  sources?: string;
-  effects?: string;
-}
-
-export interface AqiIndexMetric {
-  code: string;
-  displayName: string;
-  aqi: number;
-  aqiDisplay: string;
-  category: string;
-  dominantPollutant: string;
-  colorHex: string;
-}
-
-export interface HealthRecommendationsMap {
-  generalPopulation?: string;
-  elderly?: string;
-  lungDiseasePopulation?: string;
-  heartDiseasePopulation?: string;
-  athletes?: string;
-  pregnantWomen?: string;
-  children?: string;
-}
-
-export type AqiScale = 'uaqi' | 'us_epa';
-
-export interface AirQualitySnapshot {
-  dateTime: string;
-  regionCode: string;
-  universalAqi: AqiIndexMetric | null;
-  localAqi: AqiIndexMetric | null;
-  pollutants: PollutantMetric[];
-  healthRecommendations: HealthRecommendationsMap;
-  dataSource?: string;
-}
-
-export interface HourlyAirQualityPoint {
-  dateTime: string;
-  aqi: number;
-  category: string;
-  dominantPollutant: string;
-  pm25Value?: number;
-}
-
-export interface WeatherSnapshot {
-  currentTime: string;
-  conditionText: string;
-  conditionType: string;
-  temperatureC: number;
-  feelsLikeC: number;
-  relativeHumidity: number;
-  windSpeedKmh: number;
-  windDirectionCardinal: string;
-  pressureHpa: number;
-  visibilityKm: number;
-  isDaytime: boolean;
-}
-
-export interface HourlyWeatherPoint {
-  startTime: string;
-  temperatureC: number;
-  windSpeedKmh: number;
-  relativeHumidity: number;
-  precipitationPercent: number;
-}
-
-export type InversionSeverity = 'Low' | 'Moderate' | 'High' | 'Severe';
-
-export interface InversionRiskAssessment {
-  severity: InversionSeverity;
-  score: number; // 0-100 composite index of stagnation/trapping potential
-  factors: string[];
-  summary: string;
-}
-
-export interface DailyWindowAnalysis {
-  scale: AqiScale;
-  cleanestWindow: {
-    startIso: string;
-    endIso: string;
-    avgAqi: number;
-    label: string;
-  } | null;
-  peakSmogWindow: {
-    startIso: string;
-    endIso: string;
-    avgAqi: number;
-    label: string;
-  } | null;
-  hourlySeries: Array<{
-    timeLabel: string;
-    isoTime: string;
-    aqi: number;
-    windSpeedKmh: number | null;
-    temperatureC: number | null;
-  }>;
-}
-
-export interface CleanSanctuary {
-  id: string;
-  name: string;
-  address: string;
-  category: string;
-  lat: number;
-  lng: number;
-  openNow: boolean | null;
-  mapsUri: string;
-  distanceMeters: number;
-}
-
-export interface ImpactMetrics {
-  dailyCo2SavedGrams: number;
-  dailyNoxSavedGrams: number;
-  pm25InhalationReductionPct: number;
-  estimatedIndoorPm25DropPct: number;
-  estimatedIndoorPm25UgM3: number;
-  whoPm25Multiple: number;
-}
-
-export interface RoutineRecommendation {
-  timeWindow: string;
-  title: string;
-  guidance: string;
-  emissionImpact: string;
-  exposureImpact: string;
-  priority: 'critical' | 'recommended' | 'optional';
-}
-
-export interface IndoorHack {
-  title: string;
-  mechanism: string;
-  actionSteps: string[];
-  directImpact: string;
-  estimatedCostTier: 'Free' | 'Low-Cost' | 'Upgrade';
-}
-
-export interface SustainableSwap {
-  currentHabit: string;
-  sustainableAlternative: string;
-  directHealthBenefit: string;
-  emissionReduction: string;
-  feasibilityNote: string;
-}
-
-export interface AdvisorPlan {
-  headline: string;
-  winterSmogSummary: string;
-  dailyRoutines: RoutineRecommendation[];
-  indoorHacks: IndoorHack[];
-  sustainableSwaps: SustainableSwap[];
-  communityAction: string;
-  generatedAt: string;
-}
-
-export interface AqiSeverityMeta {
-  level: 'Excellent' | 'Moderate' | 'Sensitive Risk' | 'Unhealthy' | 'Severe';
-  textClass: string;
-  surfaceClass: string;
-  borderClass: string;
-  hex: string;
-  maskAdvice: string;
-}
-
-const WHO_24H_PM25_LIMIT = 15; // ug/m3 (WHO 2021 Global Air Quality Guideline)
 
 export function getPrimaryAqiContext(airQuality: AirQualitySnapshot | null): {
   metric: AqiIndexMetric | null;
@@ -215,124 +125,17 @@ export function getPrimaryAqiContext(airQuality: AirQualitySnapshot | null): {
 } {
   const metric = airQuality?.universalAqi ?? airQuality?.localAqi ?? null;
   const code = metric?.code?.toLowerCase() ?? 'uaqi';
-  const scale: AqiScale =
-    code === 'us_epa' || code === 'usa_epa' ? 'us_epa' : 'uaqi';
+  const scale: AqiScale = code === 'us_epa' || code === 'usa_epa' ? 'us_epa' : 'uaqi';
   return { metric, scale };
 }
 
-/**
- * Computes WCAG-friendly visual tokens, explicit textual severity label,
- * and protective mask guidance from a Universal AQI or US-AQI score.
- */
-export function getAqiSeverityMeta(aqi: number, useUsScale = false): AqiSeverityMeta {
-  // Google Universal AQI runs 0 (poor) -> 100 (excellent), whereas US EPA AQI runs 0 (good) -> 500 (hazardous).
+export function getAqiSeverityMeta(aqi: number, useUsScale = false): AqiSeverityInfo {
   if (useUsScale) {
-    if (aqi <= 50) {
-      return {
-        level: 'Excellent',
-        textClass: 'text-emerald-800',
-        surfaceClass: 'bg-emerald-50',
-        borderClass: 'border-emerald-200',
-        hex: '#047857',
-        maskAdvice: 'Standard outdoor air; no respirator needed for most residents.',
-      };
-    }
-    if (aqi <= 100) {
-      return {
-        level: 'Moderate',
-        textClass: 'text-amber-900',
-        surfaceClass: 'bg-amber-50',
-        borderClass: 'border-amber-200',
-        hex: '#b45309',
-        maskAdvice: 'Sensitive children and seniors should keep high-exertion outdoor play brief.',
-      };
-    }
-    if (aqi <= 150) {
-      return {
-        level: 'Sensitive Risk',
-        textClass: 'text-orange-900',
-        surfaceClass: 'bg-orange-50',
-        borderClass: 'border-orange-200',
-        hex: '#c2410c',
-        maskAdvice: 'Wear a well-fitted KN95/N95 mask outdoors for sensitive groups and limit outdoor cardio.',
-      };
-    }
-    if (aqi <= 200) {
-      return {
-        level: 'Unhealthy',
-        textClass: 'text-rose-900',
-        surfaceClass: 'bg-rose-50',
-        borderClass: 'border-rose-200',
-        hex: '#be123c',
-        maskAdvice: 'N95/FFP2 masks strongly advised for all outdoor errands; keep windows sealed.',
-      };
-    }
-    return {
-      level: 'Severe',
-      textClass: 'text-red-950',
-      surfaceClass: 'bg-red-100',
-      borderClass: 'border-red-300',
-      hex: '#991b1b',
-      maskAdvice: 'Hazardous smog: stay indoors with active HEPA filtration and use N95 masks if travel is unavoidable.',
-    };
+    return (US_EPA_BANDS.find((b) => aqi <= b.max) ?? US_EPA_BANDS[US_EPA_BANDS.length - 1]).info;
   }
-
-  // Universal AQI (UAQI): higher is cleaner (80-100 Excellent, 60-79 Good, 40-59 Moderate, 20-39 Low, 0-19 Poor)
-  if (aqi >= 80) {
-    return {
-      level: 'Excellent',
-      textClass: 'text-emerald-800',
-      surfaceClass: 'bg-emerald-50',
-      borderClass: 'border-emerald-200',
-      hex: '#047857',
-      maskAdvice: 'Clean air window; safe for outdoor family activities and cross-ventilation.',
-    };
-  }
-  if (aqi >= 60) {
-    return {
-      level: 'Moderate',
-      textClass: 'text-teal-900',
-      surfaceClass: 'bg-teal-50',
-      borderClass: 'border-teal-200',
-      hex: '#0f766e',
-      maskAdvice: 'Acceptable air quality; sensitive respiratory groups should monitor symptoms.',
-    };
-  }
-  if (aqi >= 40) {
-    return {
-      level: 'Sensitive Risk',
-      textClass: 'text-amber-900',
-      surfaceClass: 'bg-amber-50',
-      borderClass: 'border-amber-200',
-      hex: '#b45309',
-      maskAdvice: 'Moderate winter haze; consider KN95/N95 for children, elderly, and asthma-prone commuters.',
-    };
-  }
-  if (aqi >= 20) {
-    return {
-      level: 'Unhealthy',
-      textClass: 'text-orange-950',
-      surfaceClass: 'bg-orange-100',
-      borderClass: 'border-orange-300',
-      hex: '#c2410c',
-      maskAdvice: 'High pollution load: wear N95/FFP2 outdoors and run indoor HEPA filtration.',
-    };
-  }
-  return {
-    level: 'Severe',
-    textClass: 'text-red-950',
-    surfaceClass: 'bg-red-100',
-    borderClass: 'border-red-300',
-    hex: '#991b1b',
-    maskAdvice: 'Severe smog alert: avoid outdoor exertion, seal drafts, and filter indoor air continuously.',
-  };
+  return (UAQI_BANDS.find((b) => aqi >= b.min) ?? UAQI_BANDS[UAQI_BANDS.length - 1]).info;
 }
 
-/**
- * Evaluates winter thermal inversion trapping risk from live meteorological telemetry.
- * Cold surface air + weak winds (< 8 km/h) + high barometric pressure (> 1018 hPa)
- * creates a shallow boundary layer that traps urban combustion PM2.5 near street level.
- */
 export function assessWinterInversionRisk(
   weather: WeatherSnapshot | null,
   airQuality: AirQualitySnapshot | null
@@ -387,55 +190,29 @@ export function assessWinterInversionRisk(
   }
 
   const boundedScore = Math.min(100, Math.max(0, score));
-  let severity: InversionSeverity = 'Low';
-  if (boundedScore >= 75) severity = 'Severe';
-  else if (boundedScore >= 52) severity = 'High';
-  else if (boundedScore >= 28) severity = 'Moderate';
-
-  const summaryBySeverity: Record<InversionSeverity, string> = {
-    Severe:
-      'Strong winter inversion trap: stagnant cold air under high pressure is locking exhaust and heating particles near ground level.',
-    High:
-      'Elevated trapping risk: weak surface winds and cool air are slowing pollution dispersion until midday warming.',
-    Moderate:
-      'Moderate dispersion: pollutants may pool during evening rush hour and calm overnight cooling.',
-    Low:
-      'Favorable atmospheric mixing: current wind and pressure help disperse urban emissions.',
-  };
+  const severity: InversionSeverity =
+    boundedScore >= 75 ? 'Severe' : boundedScore >= 52 ? 'High' : boundedScore >= 28 ? 'Moderate' : 'Low';
 
   return {
     severity,
     score: boundedScore,
     factors,
-    summary: summaryBySeverity[severity],
+    summary: INVERSION_SUMMARIES[severity],
   };
 }
 
-/**
- * Formats an ISO timestamp into a compact 24-hour or local-friendly hour label.
- */
 function formatHourLabel(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    hour12: true,
-  });
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true });
 }
 
-/**
- * Analyzes hourly AQI and weather forecasts to identify the cleanest outdoor window
- * and peak smog risk window for family schedule planning.
- */
 export function analyzeForecastWindows(
   hourlyAq: HourlyAirQualityPoint[],
   hourlyWeather: HourlyWeatherPoint[],
   scale: AqiScale = 'uaqi'
 ): DailyWindowAnalysis {
-  const weatherByHour = new Map<string, HourlyWeatherPoint>();
-  for (const w of hourlyWeather) {
-    weatherByHour.set(w.startTime.slice(0, 13), w);
-  }
+  const weatherByHour = new Map(hourlyWeather.map((w) => [w.startTime.slice(0, 13), w]));
 
   const hourlySeries = hourlyAq.slice(0, 24).map((pt) => {
     const matchedWeather = weatherByHour.get(pt.dateTime.slice(0, 13));
@@ -449,15 +226,9 @@ export function analyzeForecastWindows(
   });
 
   if (hourlySeries.length < 2) {
-    return {
-      scale,
-      cleanestWindow: null,
-      peakSmogWindow: null,
-      hourlySeries,
-    };
+    return { scale, cleanestWindow: null, peakSmogWindow: null, hourlySeries };
   }
 
-  // UAQI: higher = cleaner air. US EPA AQI: lower = cleaner air.
   let bestIdx = 0;
   let bestAvg = scale === 'us_epa' ? Infinity : -Infinity;
   let worstIdx = 0;
@@ -495,48 +266,30 @@ export function analyzeForecastWindows(
   };
 }
 
-/**
- * Quantifies the direct household emission & exposure impact of low-emission choices
- * based on EPA/WHO reference emission factors and CADR indoor infiltration models.
- */
 export function calculateChoiceImpact(
   profile: HouseholdProfile,
   pm25UgM3: number,
-  options: {
-    adoptTransitOrWalk: boolean;
-    adoptTimedVentilationAndFiltration: boolean;
-    adoptElectricCookingOrHeating: boolean;
-    wearN95DuringPeak: boolean;
-  }
+  options: ChoiceToggleState
 ): ImpactMetrics {
-  // Average passenger car tailpipe ~192g CO2/km & ~0.35g NOx/km (higher during winter cold starts)
   const coldStartMultiplier = 1.18;
   let dailyCo2SavedGrams = 0;
   let dailyNoxSavedGrams = 0;
 
   if (options.adoptTransitOrWalk) {
     if (profile.commuteMode === 'gas_car') {
-      // Switching gas car trips to rail/bus saves ~68% CO2e and ~75% NOx per passenger-km
-      dailyCo2SavedGrams = Math.round(profile.dailyCommuteKm * 192 * coldStartMultiplier * 0.68);
-      dailyNoxSavedGrams = Number((profile.dailyCommuteKm * 0.35 * coldStartMultiplier * 0.75).toFixed(2));
+      dailyCo2SavedGrams = Math.round(profile.dailyCommuteKm * CAR_CO2_GRAMS_PER_KM * coldStartMultiplier * 0.68);
+      dailyNoxSavedGrams = Number((profile.dailyCommuteKm * CAR_NOX_GRAMS_PER_KM * coldStartMultiplier * 0.75).toFixed(2));
     } else if (profile.commuteMode === 'hybrid_ev') {
       dailyCo2SavedGrams = Math.round(profile.dailyCommuteKm * 85 * 0.6);
       dailyNoxSavedGrams = Number((profile.dailyCommuteKm * 0.12 * 0.7).toFixed(2));
     } else {
-      // Already transit/walk: quantify daily baseline avoided vs driving
-      dailyCo2SavedGrams = Math.round(profile.dailyCommuteKm * 192 * 0.75);
-      dailyNoxSavedGrams = Number((profile.dailyCommuteKm * 0.35 * 0.8).toFixed(2));
+      dailyCo2SavedGrams = Math.round(profile.dailyCommuteKm * CAR_CO2_GRAMS_PER_KM * 0.75);
+      dailyNoxSavedGrams = Number((profile.dailyCommuteKm * CAR_NOX_GRAMS_PER_KM * 0.8).toFixed(2));
     }
   }
 
-  // Baseline indoor/outdoor infiltration ratio during winter sealed home ~0.65 (higher with indoor combustion)
   const indoorSourceAddition =
-    profile.heatingSource === 'wood_coal'
-      ? 14
-      : profile.heatingSource === 'natural_gas'
-        ? 4.5
-        : 0;
-
+    profile.heatingSource === 'wood_coal' ? 14 : profile.heatingSource === 'natural_gas' ? 4.5 : 0;
   const baselineIndoorPm25 = pm25UgM3 * 0.65 + indoorSourceAddition;
 
   let reductionFactor = 0;
@@ -546,14 +299,14 @@ export function calculateChoiceImpact(
   if (options.adoptElectricCookingOrHeating && profile.heatingSource !== 'electric_heat_pump') {
     reductionFactor += 0.18;
   }
+
   const cappedIndoorDrop = Math.min(0.82, reductionFactor);
   const estimatedIndoorPm25UgM3 = Number(Math.max(1.5, baselineIndoorPm25 * (1 - cappedIndoorDrop)).toFixed(1));
 
-  // Outdoor inhalation reduction from shifting errands to clean window + N95 filtration (~90-95% fit efficiency)
-  let inhalationReduction = 0;
-  if (options.adoptTimedVentilationAndFiltration) inhalationReduction += 25;
-  if (options.wearN95DuringPeak) inhalationReduction += 55;
-  if (options.adoptElectricCookingOrHeating) inhalationReduction += 10;
+  const inhalationReduction =
+    (options.adoptTimedVentilationAndFiltration ? 25 : 0) +
+    (options.wearN95DuringPeak ? 55 : 0) +
+    (options.adoptElectricCookingOrHeating ? 10 : 0);
 
   return {
     dailyCo2SavedGrams,
@@ -565,18 +318,38 @@ export function calculateChoiceImpact(
   };
 }
 
-/**
- * Calculates great-circle distance in meters using the Haversine formula.
- */
+export function estimateRouteComparison(sanctuary: CleanSanctuary): RouteComparison {
+  const km = sanctuary.distanceMeters / 1000;
+  const walkMins = Math.max(2, Math.round((km / 4.8) * 60));
+  const transitMins = Math.max(3, Math.round((km / 20) * 60) + 4);
+  const driveMins = Math.max(2, Math.round((km / 24) * 60));
+
+  return {
+    destinationName: sanctuary.name,
+    transitSummary: `~${transitMins} min (${km.toFixed(1)} km)`,
+    walkSummary: km <= 3.5 ? `~${walkMins} min (${km.toFixed(1)} km)` : null,
+    driveSummary: `~${driveMins} min (${km.toFixed(1)} km)`,
+    co2SavedGrams: Math.round(km * CAR_CO2_GRAMS_PER_KM * 0.72),
+  };
+}
+
 export function haversineDistanceMeters(a: GeoCoordinates, b: GeoCoordinates): number {
-  const R = 6371000;
+  const earthRadiusMeters = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
   const sinLat = Math.sin(dLat / 2);
   const sinLng = Math.sin(dLng / 2);
-  const h =
-    sinLat * sinLat +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
-  return Math.round(2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
+  const h = sinLat * sinLat + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  return Math.round(2 * earthRadiusMeters * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
+}
+
+export function sanitizeExternalUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
 }

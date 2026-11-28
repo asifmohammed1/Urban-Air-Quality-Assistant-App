@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { LocateFixed, MapPin, Search, Shuffle } from 'lucide-react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions.ts';
@@ -15,64 +15,125 @@ interface LocationSearchBarProps {
   onSearchAddress: (address: string) => Promise<void>;
 }
 
-function MapsAutocompleteDropdown({
+const LISTBOX_ID = 'location-suggestions-listbox';
+
+function MapsComboboxInput({
   query,
+  isLoading,
+  onQueryChange,
   onSelectSuggestion,
   onError,
 }: {
   query: string;
+  isLoading: boolean;
+  onQueryChange: (val: string) => void;
   onSelectSuggestion: (coords: GeoCoordinates, label: string) => void;
   onError: (msg: string) => void;
 }) {
   const placesLib = useMapsLibrary('places');
   const { suggestions, resetSession } = useAutocompleteSuggestions(query);
+  const [activeIndex, setActiveIndex] = useState(-1);
 
-  if (suggestions.length === 0) return null;
+  const isOpen = suggestions.length > 0;
+  const activeOptionId =
+    isOpen && activeIndex >= 0 && activeIndex < suggestions.length
+      ? `${LISTBOX_ID}-opt-${activeIndex}`
+      : undefined;
 
-  const handleSuggestionClick = async (
-    suggestion: google.maps.places.AutocompleteSuggestion
-  ) => {
+  const pickSuggestion = async (suggestion: google.maps.places.AutocompleteSuggestion) => {
     if (!placesLib || !suggestion.placePrediction) return;
     try {
       const place = suggestion.placePrediction.toPlace();
-      await place.fetchFields({
-        fields: ['displayName', 'formattedAddress', 'location'],
-      });
+      await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
       if (place.location) {
         const label =
-          place.formattedAddress ||
-          place.displayName ||
-          suggestion.placePrediction.text.text;
-        onSelectSuggestion(
-          { lat: place.location.lat(), lng: place.location.lng() },
-          label
-        );
+          place.formattedAddress || place.displayName || suggestion.placePrediction.text.text;
+        onSelectSuggestion({ lat: place.location.lat(), lng: place.location.lng() }, label);
       }
+      setActiveIndex(-1);
       resetSession();
     } catch {
       onError('Could not resolve that place. Try another neighborhood or city.');
     }
   };
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!isOpen) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (e.key === 'Enter' && activeIndex >= 0 && suggestions[activeIndex]) {
+      e.preventDefault();
+      void pickSuggestion(suggestions[activeIndex]);
+    } else if (e.key === 'Escape') {
+      setActiveIndex(-1);
+      resetSession();
+    }
+  };
+
   return (
-    <ul
-      role="listbox"
-      aria-label="Address suggestions"
-      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
-    >
-      {suggestions.map((s, idx) => (
-        <li key={s.placePrediction?.placeId ?? idx}>
-          <button
-            type="button"
-            onClick={() => void handleSuggestionClick(s)}
-            className="flex w-full items-start gap-2.5 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-100 cursor-pointer"
-          >
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
-            <span className="truncate">{s.placePrediction?.text.text}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <div className="relative flex items-center">
+        <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" aria-hidden="true" />
+        <input
+          id="location-search-input"
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={isOpen}
+          aria-controls={LISTBOX_ID}
+          aria-activedescendant={activeOptionId}
+          value={query}
+          onChange={(e) => {
+            setActiveIndex(-1);
+            onQueryChange(e.target.value);
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder="Search city (e.g. Hyderabad)..."
+          autoComplete="off"
+          className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-9 pr-20 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:bg-white focus:outline-none min-h-10"
+        />
+        <button
+          type="submit"
+          disabled={isLoading || query.trim().length < 2}
+          className="absolute right-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+        >
+          Check
+        </button>
+      </div>
+
+      {isOpen && (
+        <ul
+          id={LISTBOX_ID}
+          role="listbox"
+          aria-label="Address suggestions"
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+        >
+          {suggestions.map((s, idx) => (
+            <li
+              key={s.placePrediction?.placeId ?? s.placePrediction?.text.text ?? idx}
+              id={`${LISTBOX_ID}-opt-${idx}`}
+              role="option"
+              aria-selected={idx === activeIndex}
+            >
+              <button
+                type="button"
+                onClick={() => void pickSuggestion(s)}
+                className={`flex w-full items-start gap-2.5 px-3 py-2 text-left text-sm text-slate-800 cursor-pointer ${
+                  idx === activeIndex ? 'bg-teal-50 text-teal-950' : 'hover:bg-slate-100'
+                }`}
+              >
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+                <span className="truncate">{s.placePrediction?.text.text}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -112,10 +173,7 @@ export function LocationSearchBar({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocating(false);
-        onSelectLocation({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+        onSelectLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
       },
       () => {
         setIsLocating(false);
@@ -147,32 +205,12 @@ export function LocationSearchBar({
               <label htmlFor="location-search-input" className="sr-only">
                 Search neighborhood, city, or street address
               </label>
-              <div className="relative flex items-center">
-                <Search
-                  className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  id="location-search-input"
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search city (e.g. Hyderabad)..."
-                  autoComplete="off"
-                  className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-9 pr-20 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:bg-white focus:outline-none min-h-10"
-                />
-                <button
-                  type="submit"
-                  disabled={isLoading || query.trim().length < 2}
-                  className="absolute right-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                >
-                  Check
-                </button>
-              </div>
 
-              {mapsEnabled && (
-                <MapsAutocompleteDropdown
+              {mapsEnabled ? (
+                <MapsComboboxInput
                   query={query}
+                  isLoading={isLoading}
+                  onQueryChange={setQuery}
                   onSelectSuggestion={(nextCoords, label) => {
                     setSearchError(null);
                     setQuery('');
@@ -180,6 +218,29 @@ export function LocationSearchBar({
                   }}
                   onError={setSearchError}
                 />
+              ) : (
+                <div className="relative flex items-center">
+                  <Search
+                    className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="location-search-input"
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search city (e.g. Hyderabad)..."
+                    autoComplete="off"
+                    className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-9 pr-20 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:bg-white focus:outline-none min-h-10"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isLoading || query.trim().length < 2}
+                    className="absolute right-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  >
+                    Check
+                  </button>
+                </div>
               )}
             </form>
 
@@ -208,7 +269,6 @@ export function LocationSearchBar({
           </div>
         </div>
 
-        {/* Benchmark Winter Smog Quick-Switch Tabs */}
         <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
           <span className="text-xs font-medium text-slate-500 mr-1">Featured cities:</span>
           {WINTER_SMOG_PRESETS.map((preset) => {
@@ -219,6 +279,7 @@ export function LocationSearchBar({
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => onSelectLocation(preset.coords, preset.label)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isSelected

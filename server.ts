@@ -3,26 +3,15 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createApiRouter } from './src/server/routes.ts';
+import { createBaseExpressApp } from './src/server/appFactory.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function startServer(): Promise<void> {
-  const app = express();
+  const app = createBaseExpressApp();
   const port = Number(process.env.PORT) || 3000;
   const isProduction = process.env.NODE_ENV === 'production';
-
-  // Basic security hardening headers
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'geolocation=(self)');
-    next();
-  });
-
-  app.use(express.json({ limit: '256kb' }));
-  app.use('/api', createApiRouter());
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');

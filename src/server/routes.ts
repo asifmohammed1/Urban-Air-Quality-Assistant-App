@@ -4,6 +4,7 @@ import {
   assessWinterInversionRisk,
   getPrimaryAqiContext,
 } from '../shared/airQualityModel.ts';
+import { TtlCache } from './cache.ts';
 import {
   askAirAdvisor,
   generateHouseholdActionPlan,
@@ -28,40 +29,40 @@ import {
   ttsRequestSchema,
 } from './validation.ts';
 
-// Lightweight sliding-window rate limiter per IP (protects upstream API quotas)
-const ipRequestLog = new Map<string, number[]>();
 const RATE_WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_WINDOW = 60;
+const DEFAULT_MAX_REQUESTS_PER_WINDOW = 60;
 
-function rateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
-  const ip = req.ip || 'unknown';
-  const now = Date.now();
-  const timestamps = (ipRequestLog.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
-  if (timestamps.length >= MAX_REQUESTS_PER_WINDOW) {
-    res.status(429).json({
-      error: 'Too many requests. Please wait a moment before refreshing.',
-      isQuotaExceeded: false,
-    });
-    return;
-  }
-  timestamps.push(now);
-  ipRequestLog.set(ip, timestamps);
-  next();
+export interface ApiRouterOptions {
+  maxRequestsPerWindow?: number;
 }
 
-export function createApiRouter(): express.Router {
+export function createApiRouter(options: ApiRouterOptions = {}): express.Router {
   const router = express.Router();
+  const maxRequests = options.maxRequestsPerWindow ?? DEFAULT_MAX_REQUESTS_PER_WINDOW;
+  const ipRequestLog = new TtlCache<number[]>(500, RATE_WINDOW_MS);
+
+  const rateLimitMiddleware = (req: Request, res: Response, next: NextFunction): void => {
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const timestamps = (ipRequestLog.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+    if (timestamps.length >= maxRequests) {
+      res.status(429).json({
+        error: 'Too many requests. Please wait a moment before refreshing.',
+        isQuotaExceeded: false,
+      });
+      return;
+    }
+    timestamps.push(now);
+    ipRequestLog.set(ip, timestamps, RATE_WINDOW_MS);
+    next();
+  };
 
   router.use(rateLimitMiddleware);
 
-  // Provides client runtime config for @vis.gl/react-google-maps without hardcoding keys
   router.get('/config/maps', (_req: Request, res: Response) => {
-    res.json({
-      apiKey: getMapsApiKey(),
-    });
+    res.json({ apiKey: getMapsApiKey() });
   });
 
-  // Combined environmental telemetry endpoint (Air Quality + Weather + Forecast + Places + Address)
   router.post('/environment', async (req: Request, res: Response) => {
     const parsed = coordinatesSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -71,14 +72,13 @@ export function createApiRouter(): express.Router {
 
     const coords = parsed.data;
     try {
-      const [airQuality, weather, wxForecast, sanctuaries, resolvedAddress] =
-        await Promise.all([
-          fetchCurrentAirQuality(coords),
-          fetchCurrentWeather(coords),
-          fetchHourlyWeatherForecast(coords),
-          fetchNearbyCleanSanctuaries(coords),
-          reverseGeocodeCoordinates(coords),
-        ]);
+      const [airQuality, weather, wxForecast, sanctuaries, resolvedAddress] = await Promise.all([
+        fetchCurrentAirQuality(coords),
+        fetchCurrentWeather(coords),
+        fetchHourlyWeatherForecast(coords),
+        fetchNearbyCleanSanctuaries(coords),
+        reverseGeocodeCoordinates(coords),
+      ]);
 
       const { scale: currentScale } = getPrimaryAqiContext(airQuality);
       const aqForecastBundle = await fetchAirQualityForecast(coords, currentScale).catch(() => ({
@@ -109,12 +109,11 @@ export function createApiRouter(): express.Router {
         });
         return;
       }
-      const message = error instanceof Error ? error.message : 'Failed to fetch environmental telemetry.';
-      res.status(500).json({ error: message, isQuotaExceeded: false });
+      console.error('[ClearHearth] /api/environment error:', error);
+      res.status(500).json({ error: 'Unable to fetch environmental telemetry.', isQuotaExceeded: false });
     }
   });
 
-  // Geocode an unstructured address / city query via Geocoding API v4
   router.post('/geocode', async (req: Request, res: Response) => {
     const parsed = geocodeQuerySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -137,11 +136,11 @@ export function createApiRouter(): express.Router {
         });
         return;
       }
+      console.error('[ClearHearth] /api/geocode error:', error);
       res.status(500).json({ error: 'Geocoding request failed.' });
     }
   });
 
-  // Generate tailored family routines, indoor hacks, and sustainable swaps via Gemini
   router.post('/advisor/plan', async (req: Request, res: Response) => {
     const parsed = actionPlanRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -153,13 +152,11 @@ export function createApiRouter(): express.Router {
       const plan = await generateHouseholdActionPlan(parsed.data);
       res.json(plan);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to generate action plan.';
-      const status = message.includes('PERMISSION_DENIED') ? 403 : message.includes('RESOURCE_EXHAUSTED') ? 429 : 500;
-      res.status(status).json({ error: message });
+      console.error('[ClearHearth] /api/advisor/plan error:', error);
+      res.status(500).json({ error: 'Unable to generate household action plan.' });
     }
   });
 
-  // Grounded Q&A via Gemini + Google Search or Google Maps grounding
   router.post('/advisor/ask', async (req: Request, res: Response) => {
     const parsed = advisorChatSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -171,12 +168,11 @@ export function createApiRouter(): express.Router {
       const answer = await askAirAdvisor(parsed.data);
       res.json(answer);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Advisor query failed.';
-      res.status(500).json({ error: message });
+      console.error('[ClearHearth] /api/advisor/ask error:', error);
+      res.status(500).json({ error: 'Advisor query failed.' });
     }
   });
 
-  // Accessible audio briefing synthesis via Gemini TTS
   router.post('/advisor/tts', async (req: Request, res: Response) => {
     const parsed = ttsRequestSchema.safeParse(req.body);
     if (!parsed.success) {

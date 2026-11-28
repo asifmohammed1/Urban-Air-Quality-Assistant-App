@@ -4,13 +4,17 @@ import {
   assessWinterInversionRisk,
   calculateChoiceImpact,
   DEFAULT_HOUSEHOLD_PROFILE,
+  estimateRouteComparison,
   getAqiSeverityMeta,
   getPrimaryAqiContext,
   haversineDistanceMeters,
+  sanitizeExternalUrl,
   type AirQualitySnapshot,
+  type CleanSanctuary,
   type HourlyAirQualityPoint,
   type WeatherSnapshot,
 } from '../shared/airQualityModel.ts';
+import { getAqiBadgeStyle } from '../lib/aqiTheme.ts';
 
 describe('airQualityModel', () => {
   it('detects Severe winter thermal inversion when wind is stagnant, pressure is high, and air is cold', () => {
@@ -123,8 +127,11 @@ describe('airQualityModel', () => {
     expect(impact.whoPm25Multiple).toBe(4);
   });
 
-  it('maps UAQI and US EPA scores to accessible severity metadata and detects active scale', () => {
-    expect(getAqiSeverityMeta(88).level).toBe('Excellent');
+  it('maps UAQI and US EPA scores to severity metadata and theme classes cleanly', () => {
+    const excellent = getAqiSeverityMeta(88);
+    expect(excellent.level).toBe('Excellent');
+    expect(getAqiBadgeStyle(excellent.level).textClass).toContain('emerald');
+
     expect(getAqiSeverityMeta(45).level).toBe('Sensitive Risk');
     expect(getAqiSeverityMeta(12).level).toBe('Severe');
 
@@ -152,12 +159,37 @@ describe('airQualityModel', () => {
     expect(ctx.metric?.aqi).toBe(112);
   });
 
-  it('computes Haversine distance accurately within 5%', () => {
+  it('computes Haversine distance and low-emission route comparison accurately', () => {
     const dist = haversineDistanceMeters(
       { lat: 40.7608, lng: -111.891 },
       { lat: 40.7698, lng: -111.891 }
     );
     expect(dist).toBeGreaterThan(950);
     expect(dist).toBeLessThan(1050);
+
+    const sanctuary: CleanSanctuary = {
+      id: 'lib-1',
+      name: 'Central Library',
+      address: '100 Main St',
+      category: 'Public Library',
+      lat: 17.39,
+      lng: 78.49,
+      openNow: true,
+      mapsUri: 'https://www.openstreetmap.org/',
+      distanceMeters: 2000,
+    };
+    const route = estimateRouteComparison(sanctuary);
+    expect(route.destinationName).toBe('Central Library');
+    expect(route.walkSummary).toContain('2.0 km');
+    expect(route.co2SavedGrams).toBeGreaterThan(200);
+  });
+
+  it('sanitizes external URLs and rejects unsafe protocols', () => {
+    expect(sanitizeExternalUrl('https://www.who.int/health')).toBe('https://www.who.int/health');
+    expect(sanitizeExternalUrl('http://example.com/path')).toBe('http://example.com/path');
+    expect(sanitizeExternalUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeExternalUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(sanitizeExternalUrl('not-a-url')).toBeNull();
+    expect(sanitizeExternalUrl(undefined)).toBeNull();
   });
 });

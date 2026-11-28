@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
-// Tier 1 Google Maps Platform Auth & Quota Defense
 (window as Window & { gm_authFailure?: () => void }).gm_authFailure = () => {
   window.dispatchEvent(new CustomEvent('gmp-auth-failure'));
 };
@@ -23,7 +22,12 @@ console.error = (...args: unknown[]) => {
   }
 };
 
-createRoot(document.getElementById('root')!).render(
+const rootEl = document.getElementById('root');
+if (!rootEl) {
+  throw new Error('Root mount element #root not found.');
+}
+
+createRoot(rootEl).render(
   <StrictMode>
     <App />
   </StrictMode>

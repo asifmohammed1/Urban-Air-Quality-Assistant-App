@@ -50,18 +50,21 @@ export default function App() {
 
   useEffect(() => {
     if (mapsApiKey) return;
+    let active = true;
     safeFetchJson<{ apiKey?: string }>('/api/config/maps')
       .then((data) => {
-        if (data.apiKey) setMapsApiKey(data.apiKey);
+        if (active && data.apiKey) setMapsApiKey(data.apiKey);
       })
       .catch(() => {
-        // Ignore config lookup error and use spatial fallback
+        if (active) setMapsAuthFailed(true);
       });
+    return () => {
+      active = false;
+    };
   }, [mapsApiKey]);
 
   const mapsEnabled = Boolean(mapsApiKey) && !mapsAuthFailed;
-  const pm25UgM3 =
-    telemetry?.airQuality.pollutants.find((p) => p.code === 'pm25')?.value ?? 12;
+  const pm25UgM3 = telemetry?.airQuality.pollutants.find((p) => p.code === 'pm25')?.value ?? 12;
   const { metric: primaryAqi, scale: aqiScale } = getPrimaryAqiContext(
     telemetry?.airQuality ?? null
   );
@@ -149,9 +152,7 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>
-            ClearHearth · Built for families navigating winter smog & urban air pollution.
-          </p>
+          <p>ClearHearth · Built for families navigating winter smog & urban air pollution.</p>
           <p>
             Powered by Gemini, Open-Meteo / OpenStreetMap open telemetry & Google Maps Platform (
             <a
@@ -176,16 +177,10 @@ export default function App() {
     </div>
   );
 
-  if (!mapsEnabled) {
-    return content;
-  }
+  if (!mapsEnabled) return content;
 
   return (
-    <APIProvider
-      apiKey={mapsApiKey}
-      libraries={['places', 'marker', 'routes']}
-      language="en"
-    >
+    <APIProvider apiKey={mapsApiKey} libraries={['places', 'marker', 'routes']} language="en">
       {content}
     </APIProvider>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import type {
   CommuteMode,
@@ -15,13 +15,16 @@ interface HouseholdProfileDrawerProps {
   onSave: (updated: HouseholdProfile) => void;
 }
 
-const SENSITIVE_GROUP_OPTIONS: Array<{ id: SensitiveGroup; label: string }> = [
+const SENSITIVE_GROUP_OPTIONS: ReadonlyArray<{ id: SensitiveGroup; label: string }> = [
   { id: 'children', label: 'Infants & Children' },
   { id: 'elderly', label: 'Older Adults (65+)' },
   { id: 'respiratory', label: 'Asthma / Respiratory Sensitivity' },
   { id: 'pregnant', label: 'Pregnant Household Member' },
   { id: 'athletes', label: 'Outdoor Runners / Cyclists' },
 ];
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 export function HouseholdProfileDrawer({
   isOpen,
@@ -30,6 +33,8 @@ export function HouseholdProfileDrawer({
   onSave,
 }: HouseholdProfileDrawerProps) {
   const [draft, setDraft] = useState<HouseholdProfile>(profile);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setDraft(profile);
@@ -37,11 +42,40 @@ export function HouseholdProfileDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const firstInput = dialogRef.current?.querySelector<HTMLElement>('input, button');
+    firstInput?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab' || !dialogRef.current) return;
+
+      const focusables = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      );
+      if (focusables.length === 0) return;
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -67,8 +101,14 @@ export function HouseholdProfileDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-dialog-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl border-l border-slate-200">
+      <div
+        ref={dialogRef}
+        className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl border-l border-slate-200"
+      >
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
             <h2 id="profile-dialog-title" className="text-lg font-bold text-slate-900">

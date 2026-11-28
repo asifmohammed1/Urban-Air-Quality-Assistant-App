@@ -60,11 +60,11 @@ ClearHearth integrates **7 Google services** across server-side orchestration an
 
 ## 5. Engineering Quality, Security, Efficiency, Testing & Accessibility
 
-- **Code Quality:** Modular TypeScript across `src/shared/`, `src/server/`, `src/hooks/`, `src/lib/`, and `src/components/`, strict `tsconfig` linting (`npm run lint`), and zero legacy Maps APIs.
-- **Security:** All Gemini and Google Maps REST calls run server-side; strict `zod` schema validation on every endpoint; security response headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`); sliding-window per-IP rate limiting; zero hardcoded secrets.
-- **Efficiency:** Bounded-memory LRU TTL caches (`src/server/cache.ts`) prevent redundant upstream calls; debounced Place Autocomplete with `AutocompleteSessionToken`; minimal `X-Goog-FieldMask` headers on Places/Geocoding requests.
-- **Testing:** Automated Vitest suite (`npm test`) covering winter inversion physics, dual-scale (`uaqi` & `us_epa`) forecast window detection, household emission/CADR impact math, cache eviction/expiration, and Zod input validation.
-- **Accessibility:** Semantic landmarks, skip-to-main-content link, `aria-live` announcements, WCAG AA contrast with explicit text+icon state labels (never color alone), `prefers-reduced-motion` support, keyboard-accessible drawer with `Escape` handling, and Gemini TTS audio briefings.
+- **Code Quality:** Strictly typed (`strict: true`, `noUnusedLocals`, `noUnusedParameters`) modular architecture across `src/shared/` (types, domain math, open-telemetry, adaptive advisor), `src/server/` (`appFactory.ts`, `routes.ts`, `googleMapsService.ts`, `geminiService.ts`), `src/components/ui/` reusable primitives (`SectionCard`, `AccessibleTabs`, `ExternalLinkAnchor`), and single-responsibility feature components.
+- **Security:** All Gemini and Google Maps REST calls run server-side; strict `zod` schema validation on every endpoint; shared Express hardening (`x-powered-by` disabled, `trust proxy`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `256kb` JSON body limit); bounded-memory sliding-window per-IP rate limiting; `sanitizeExternalUrl` protocol validation (`http:`/`https:` only); zero hardcoded secrets.
+- **Efficiency:** Bounded-memory LRU TTL caches (`src/server/cache.ts`) prevent redundant upstream calls; `AbortController` request cancellation prevents stale race conditions; debounced Place Autocomplete with `AutocompleteSessionToken`; minimal `X-Goog-FieldMask` headers on Places/Geocoding requests.
+- **Testing:** Automated Vitest suite (`npm test`) covering winter inversion physics, dual-scale (`uaqi` & `us_epa`) forecast windows, emission/CADR impact math, URL sanitization, HTTP fetch HTML-fallback handling, cache eviction/expiration, Zod validation, and live HTTP route integration tests (security headers, 400 validation, 429 rate limiting).
+- **Accessibility:** Semantic landmarks, skip-to-main-content link, mobile section jump nav, WAI-ARIA `tablist`/`tab`/`tabpanel` with arrow-key navigation, WAI-ARIA `combobox` autocomplete, modal keyboard focus trap & focus restoration, keyboard-navigable SVG spatial radar markers, WCAG AA contrast with text+icon labels, and Gemini TTS / Web Speech audio briefings.
 
 ---
 
