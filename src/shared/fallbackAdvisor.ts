@@ -5,52 +5,25 @@ import {
   type AdvisorAnswer,
   type AdvisorPlan,
   type AdvisorQuestionInput,
+  type ImpactMetrics,
   type IndoorHack,
   type RoutineRecommendation,
   type SustainableSwap,
 } from './airQualityModel.ts';
 
-function pickRandom<T>(items: T[]): T {
-  return items[Math.floor(Math.random() * items.length)];
+function selectVariant<T>(items: ReadonlyArray<T>, variantIndex: number): T {
+  return items[Math.abs(variantIndex) % items.length];
 }
 
-function shuffleItems<T>(items: T[]): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
+function buildFallbackRoutines(
+  input: ActionPlanInput,
+  impact: ImpactMetrics,
+  cleanWin: string,
+  peakWin: string,
+  sensitiveLabel: string
+): RoutineRecommendation[] {
   const { householdProfile: prof } = input;
-  const cleanWin = input.cleanestWindowLabel ?? '1:00 PM – 3:00 PM';
-  const peakWin = input.peakSmogWindowLabel ?? '7:00 PM – 10:00 PM';
-  const impact = calculateChoiceImpact(prof, input.pm25UgM3, {
-    adoptTransitOrWalk: true,
-    adoptTimedVentilationAndFiltration: true,
-    adoptElectricCookingOrHeating: true,
-    wearN95DuringPeak: true,
-  });
-
-  const sensitiveLabel = prof.sensitiveGroups.length > 0 ? prof.sensitiveGroups.join(' & ') : 'all household members';
-  const scaleLabel = input.aqiScale === 'us_epa' ? 'US EPA AQI' : 'Universal AQI';
-  const whoRatio = Math.max(0.2, input.pm25UgM3 / WHO_24H_PM25_LIMIT).toFixed(1);
-  const purifierCadr = Math.round(prof.homeSizeSqM * 4.5);
-
-  const headlines = [
-    `Protect ${prof.householdName} in ${input.locationName} by scheduling outdoor errands during ${cleanWin} and filtering indoor air through ${peakWin}.`,
-    `With PM2.5 at ${input.pm25UgM3.toFixed(1)} µg/m³ in ${input.locationName}, shift trips to ${cleanWin} and cut indoor particulates by up to ${impact.estimatedIndoorPm25DropPct}%.`,
-    `Keep ${sensitiveLabel} safe in ${input.locationName} today: seal drafts before ${peakWin} and use zero-tailpipe travel for your ${prof.dailyCommuteKm} km routine.`,
-  ];
-
-  const summaries = [
-    `${input.locationName} currently reads ${scaleLabel} ${Math.round(input.currentUaqi)} (${input.currentCategory}) with PM2.5 at ${input.pm25UgM3.toFixed(1)} µg/m³ (${whoRatio}× the WHO 24-hour guideline). ${input.inversionSummary} Special care is advised for ${sensitiveLabel}.`,
-    `At ${input.temperatureC.toFixed(1)}°C and ${input.windSpeedKmh.toFixed(0)} km/h wind, ${input.inversionSeverity.toLowerCase()} inversion trapping is concentrating ${input.dominantPollutant.toUpperCase()} near street level in ${input.locationName}. Timing ventilation to ${cleanWin} and running ${prof.filtrationLevel.replace('_', ' ')} filtration keeps indoor exposure near ${impact.estimatedIndoorPm25UgM3} µg/m³.`,
-  ];
-
-  const routinePool: RoutineRecommendation[] = [
+  return [
     {
       timeWindow: 'Morning Rush (7:00 AM – 9:30 AM)',
       title: 'Low-Exposure School & Commute Dispatch',
@@ -78,7 +51,8 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
         prof.heatingSource === 'electric_heat_pump'
           ? 'Run your range hood on medium-high and keep a portable HEPA unit in the adjacent living area while simmering or frying.'
           : 'Favor electric kettle, induction burner, or pressure cooker over open flames to avoid indoor NO2 and ultrafine spikes.',
-      emissionImpact: 'Eliminates indoor combustion NO2 spikes (~18% lower indoor particulate load)',
+      emissionImpact:
+        'Eliminates indoor combustion NO2 spikes (~18% lower indoor particulate load)',
       exposureImpact: `Protects indoor baseline near ${impact.estimatedIndoorPm25UgM3} µg/m³`,
       priority: 'recommended',
     },
@@ -91,8 +65,13 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
       priority: 'critical',
     },
   ];
+}
 
-  const indoorPool: IndoorHack[] = [
+function buildFallbackIndoorHacks(input: ActionPlanInput, impact: ImpactMetrics): IndoorHack[] {
+  const { householdProfile: prof } = input;
+  const purifierCadr = Math.round(prof.homeSizeSqM * 4.5);
+
+  return [
     {
       title:
         prof.filtrationLevel === 'diy_merv13'
@@ -100,7 +79,8 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
           : prof.filtrationLevel === 'hepa_purifier'
             ? `Position HEPA Unit for ${purifierCadr} m³/h Clean Air Delivery`
             : 'Build a 4-Filter Corsi-Rosenthal MERV-13 Cube',
-      mechanism: 'High-surface-area MERV-13 / H13 pleated media captures 85–99% of PM2.5 combustion aerosols on every pass without generating ozone.',
+      mechanism:
+        'High-surface-area MERV-13 / H13 pleated media captures 85–99% of PM2.5 combustion aerosols on every pass without generating ozone.',
       actionSteps: [
         `Target ${purifierCadr} m³/h total airflow (~4.5 air changes/hour) across your ${prof.homeSizeSqM} m² home.`,
         'Place the unit 60 cm away from walls in the room where sensitive members spend the most hours.',
@@ -111,7 +91,8 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
     },
     {
       title: 'Door-Sweep & Window-Sash Draft Sealing',
-      mechanism: 'Pressure differentials pull cold polluted street air through 2–4 mm perimeter gaps during inversions.',
+      mechanism:
+        'Pressure differentials pull cold polluted street air through 2–4 mm perimeter gaps during inversions.',
       actionSteps: [
         'Test exterior doors and sliding window tracks for drafts.',
         'Apply peel-and-stick foam tape or door stoppers before evening cooling.',
@@ -131,8 +112,15 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
       estimatedCostTier: 'Free',
     },
   ];
+}
 
-  const swapPool: SustainableSwap[] = [
+function buildFallbackSwaps(
+  input: ActionPlanInput,
+  impact: ImpactMetrics,
+  cleanWin: string
+): SustainableSwap[] {
+  const { householdProfile: prof } = input;
+  return [
     {
       currentHabit: `${prof.dailyCommuteKm} km/day by ${prof.commuteMode.replace('_', ' ')}`,
       sustainableAlternative:
@@ -151,7 +139,8 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
           : 'Use induction/electric kettle & pressure cooker for high-heat meals',
       directHealthBenefit: 'Eliminates indoor NO2, CO, and ultrafine combustion aerosols.',
       emissionReduction: 'Cuts household winter combustion PM2.5 & NO2 by 40–70%',
-      feasibilityNote: 'A portable induction burner handles boiling and stir-frying on a standard outlet.',
+      feasibilityNote:
+        'A portable induction burner handles boiling and stir-frying on a standard outlet.',
     },
     {
       currentHabit: 'All-day window cracking or unsealed commutes',
@@ -161,6 +150,35 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
       feasibilityNote: 'Rotate 4 N95 masks in paper bags to reduce disposable waste by 75%.',
     },
   ];
+}
+
+/** Synthesizes a deterministic, telemetry-grounded household plan when GenAI quotas are unavailable. */
+export function buildAdaptiveActionPlan(input: ActionPlanInput, variantIndex = 0): AdvisorPlan {
+  const { householdProfile: prof } = input;
+  const cleanWin = input.cleanestWindowLabel ?? '1:00 PM – 3:00 PM';
+  const peakWin = input.peakSmogWindowLabel ?? '7:00 PM – 10:00 PM';
+  const impact = calculateChoiceImpact(prof, input.pm25UgM3, {
+    adoptTransitOrWalk: true,
+    adoptTimedVentilationAndFiltration: true,
+    adoptElectricCookingOrHeating: true,
+    wearN95DuringPeak: true,
+  });
+
+  const sensitiveLabel =
+    prof.sensitiveGroups.length > 0 ? prof.sensitiveGroups.join(' & ') : 'all household members';
+  const scaleLabel = input.aqiScale === 'us_epa' ? 'US EPA AQI' : 'Universal AQI';
+  const whoRatio = Math.max(0.2, input.pm25UgM3 / WHO_24H_PM25_LIMIT).toFixed(1);
+
+  const headlines = [
+    `Protect ${prof.householdName} in ${input.locationName} by scheduling outdoor errands during ${cleanWin} and filtering indoor air through ${peakWin}.`,
+    `With PM2.5 at ${input.pm25UgM3.toFixed(1)} µg/m³ in ${input.locationName}, shift trips to ${cleanWin} and cut indoor particulates by up to ${impact.estimatedIndoorPm25DropPct}%.`,
+    `Keep ${sensitiveLabel} safe in ${input.locationName} today: seal drafts before ${peakWin} and use zero-tailpipe travel for your ${prof.dailyCommuteKm} km routine.`,
+  ];
+
+  const summaries = [
+    `${input.locationName} currently reads ${scaleLabel} ${Math.round(input.currentAqi)} (${input.currentCategory}) with PM2.5 at ${input.pm25UgM3.toFixed(1)} µg/m³ (${whoRatio}× the WHO 24-hour guideline). ${input.inversionSummary} Special care is advised for ${sensitiveLabel}.`,
+    `At ${input.temperatureC.toFixed(1)}°C and ${input.windSpeedKmh.toFixed(0)} km/h wind, ${input.inversionSeverity.toLowerCase()} inversion trapping is concentrating ${input.dominantPollutant.toUpperCase()} near street level in ${input.locationName}. Timing ventilation to ${cleanWin} keeps indoor exposure near ${impact.estimatedIndoorPm25UgM3} µg/m³.`,
+  ];
 
   const communityActions = [
     `Coordinate a "No-Idling School Drop-Off" pledge with neighboring families in ${input.locationName}.`,
@@ -169,32 +187,35 @@ export function buildAdaptiveActionPlan(input: ActionPlanInput): AdvisorPlan {
   ];
 
   return {
-    headline: pickRandom(headlines),
-    winterSmogSummary: pickRandom(summaries),
-    dailyRoutines: shuffleItems(routinePool),
-    indoorHacks: shuffleItems(indoorPool),
-    sustainableSwaps: shuffleItems(swapPool),
-    communityAction: pickRandom(communityActions),
+    headline: selectVariant(headlines, variantIndex),
+    winterSmogSummary: selectVariant(summaries, variantIndex),
+    dailyRoutines: buildFallbackRoutines(input, impact, cleanWin, peakWin, sensitiveLabel),
+    indoorHacks: buildFallbackIndoorHacks(input, impact),
+    sustainableSwaps: buildFallbackSwaps(input, impact, cleanWin),
+    communityAction: selectVariant(communityActions, variantIndex),
     generatedAt: new Date().toISOString(),
   };
 }
 
+/** Synthesizes a deterministic, source-backed answer when GenAI grounding quotas are unavailable. */
 export function buildAdaptiveAdvisorAnswer(params: AdvisorQuestionInput): AdvisorAnswer {
   const q = params.question.toLowerCase();
   const aqiLabel = params.aqiScale === 'us_epa' ? 'US EPA AQI' : 'UAQI';
   const whoMult = Math.max(0.2, params.pm25UgM3 / WHO_24H_PM25_LIMIT).toFixed(1);
 
-  if (params.mode === 'maps_sanctuaries' || q.includes('librar') || q.includes('sanctuar') || q.includes('transit')) {
-    const tips = shuffleItems([
-      `• **Public Libraries & Civic Centers:** Positive HVAC pressure with MERV-11 to MERV-13 filtration makes these ideal indoor shelters during peak haze in ${params.locationName}.`,
-      '• **Electric Metro / Rail Stations:** Choosing metro or bus transit shields children from roadside exhaust plumes while cutting cold-start NOx.',
-      `• **Nearby Options:** Check the Clean-Air Sanctuaries panel above for real-time walking distances near ${params.coordinates.lat.toFixed(3)}, ${params.coordinates.lng.toFixed(3)}.`,
-    ]);
+  if (
+    params.mode === 'maps_sanctuaries' ||
+    q.includes('librar') ||
+    q.includes('sanctuar') ||
+    q.includes('transit')
+  ) {
     return {
       markdown: [
-        `For **${params.locationName}** (**${aqiLabel} ${Math.round(params.currentUaqi)}**, PM2.5 **${params.pm25UgM3.toFixed(1)} µg/m³**, ${whoMult}× WHO limit) and your household (${params.householdSummary}):`,
+        `For **${params.locationName}** (**${aqiLabel} ${Math.round(params.currentAqi)}**, PM2.5 **${params.pm25UgM3.toFixed(1)} µg/m³**, ${whoMult}× WHO limit) and your household (${params.householdSummary}):`,
         '',
-        ...tips,
+        `• **Public Libraries & Civic Centers:** Positive HVAC pressure with MERV-11 to MERV-13 filtration makes these ideal indoor shelters during peak haze in ${params.locationName}.`,
+        '• **Electric Metro / Rail Stations:** Choosing metro or bus transit shields children from roadside exhaust plumes while cutting cold-start NOx.',
+        `• **Nearby Options:** Check the Clean-Air Sanctuaries panel above for real-time walking distances near ${params.coordinates.lat.toFixed(3)}, ${params.coordinates.lng.toFixed(3)}.`,
       ].join('\n'),
       sources: [
         {
@@ -234,17 +255,13 @@ export function buildAdaptiveAdvisorAnswer(params: AdvisorQuestionInput): Adviso
     };
   }
 
-  const guidance = shuffleItems([
-    `• **Respiratory Protection:** With PM2.5 at **${params.pm25UgM3.toFixed(1)} µg/m³** (${whoMult}× WHO 24-hour guideline), wear fitted **KN95 / N95 / FFP2** masks outdoors for sensitive groups (${params.householdSummary}).`,
-    `• **School & Outdoor Recess:** When ${aqiLabel} enters Sensitive Risk or Unhealthy ranges, move vigorous outdoor sports indoors and restrict walks to the cleanest midday window.`,
-    '• **Zero-Emission Routine Shifts:** Avoid outdoor burning, reduce car idling near schools, and use electric/induction cooking with exhaust ventilation.',
-  ]);
-
   return {
     markdown: [
-      `Live local context for **${params.locationName}** (${aqiLabel} **${Math.round(params.currentUaqi)}**, PM2.5 **${params.pm25UgM3.toFixed(1)} µg/m³**):`,
+      `Live local context for **${params.locationName}** (${aqiLabel} **${Math.round(params.currentAqi)}**, PM2.5 **${params.pm25UgM3.toFixed(1)} µg/m³**):`,
       '',
-      ...guidance,
+      `• **Respiratory Protection:** With PM2.5 at **${params.pm25UgM3.toFixed(1)} µg/m³** (${whoMult}× WHO 24-hour guideline), wear fitted **KN95 / N95 / FFP2** masks outdoors for sensitive groups (${params.householdSummary}).`,
+      `• **School & Outdoor Recess:** When ${aqiLabel} enters Sensitive Risk or Unhealthy ranges, move vigorous outdoor sports indoors and restrict walks to the cleanest midday window.`,
+      '• **Zero-Emission Routine Shifts:** Avoid outdoor burning, reduce car idling near schools, and use electric/induction cooking with exhaust ventilation.',
     ].join('\n'),
     sources: [
       {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 
 export interface UseAutocompleteSuggestionsReturn {
@@ -7,19 +7,22 @@ export interface UseAutocompleteSuggestionsReturn {
   resetSession: () => void;
 }
 
+interface ScopedSuggestions {
+  query: string;
+  items: google.maps.places.AutocompleteSuggestion[];
+}
+
 export function useAutocompleteSuggestions(inputString: string): UseAutocompleteSuggestionsReturn {
   const placesLib = useMapsLibrary('places');
   const sessionTokenRef = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
-  const [suggestions, setSuggestions] = useState<google.maps.places.AutocompleteSuggestion[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [result, setResult] = useState<ScopedSuggestions>({ query: '', items: [] });
+  const [loadingQuery, setLoadingQuery] = useState<string | null>(null);
+
+  const trimmed = inputString.trim();
+  const canQuery = Boolean(placesLib) && trimmed.length >= 2;
 
   useEffect(() => {
-    const trimmed = inputString.trim();
-    if (!placesLib || trimmed.length < 2) {
-      setSuggestions([]);
-      setIsLoading(false);
-      return;
-    }
+    if (!placesLib || trimmed.length < 2) return;
 
     let cancelled = false;
     const timer = window.setTimeout(async () => {
@@ -28,21 +31,25 @@ export function useAutocompleteSuggestions(inputString: string): UseAutocomplete
         sessionTokenRef.current = new AutocompleteSessionToken();
       }
 
-      setIsLoading(true);
+      setLoadingQuery(trimmed);
       try {
         const res = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
           input: trimmed,
           sessionToken: sessionTokenRef.current,
         });
-        if (!cancelled) setSuggestions(res.suggestions ?? []);
+        if (!cancelled) {
+          setResult({ query: trimmed, items: res.suggestions ?? [] });
+        }
       } catch (err) {
-        if (!cancelled) setSuggestions([]);
+        if (!cancelled) {
+          setResult({ query: trimmed, items: [] });
+        }
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes('OVER_QUERY_LIMIT') || msg.includes('RESOURCE_EXHAUSTED')) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
         }
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setLoadingQuery(null);
       }
     }, 220);
 
@@ -50,14 +57,16 @@ export function useAutocompleteSuggestions(inputString: string): UseAutocomplete
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [placesLib, inputString]);
+  }, [placesLib, trimmed]);
+
+  const resetSession = useCallback(() => {
+    sessionTokenRef.current = null;
+    setResult({ query: '', items: [] });
+  }, []);
 
   return {
-    suggestions,
-    isLoading,
-    resetSession: () => {
-      sessionTokenRef.current = null;
-      setSuggestions([]);
-    },
+    suggestions: canQuery && result.query === trimmed ? result.items : [],
+    isLoading: canQuery && loadingQuery === trimmed,
+    resetSession,
   };
 }

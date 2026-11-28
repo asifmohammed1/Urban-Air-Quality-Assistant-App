@@ -33,9 +33,16 @@ async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`ClearHearth server listening on http://0.0.0.0:${port}`);
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.info(`ClearHearth server listening on http://0.0.0.0:${port}`);
   });
+
+  const shutdown = (signal: string): void => {
+    console.info(`Received ${signal}; shutting down ClearHearth server.`);
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((error) => {

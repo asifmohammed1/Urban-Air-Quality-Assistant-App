@@ -88,7 +88,12 @@ describe('airQualityModel', () => {
       { dateTime: '2026-11-18T08:00:00Z', aqi: 30, category: 'Low', dominantPollutant: 'pm25' },
       { dateTime: '2026-11-18T09:00:00Z', aqi: 34, category: 'Low', dominantPollutant: 'pm25' },
       { dateTime: '2026-11-18T14:00:00Z', aqi: 78, category: 'Good', dominantPollutant: 'pm25' },
-      { dateTime: '2026-11-18T15:00:00Z', aqi: 82, category: 'Excellent', dominantPollutant: 'pm25' },
+      {
+        dateTime: '2026-11-18T15:00:00Z',
+        aqi: 82,
+        category: 'Excellent',
+        dominantPollutant: 'pm25',
+      },
     ];
 
     const windows = analyzeForecastWindows(forecast, [], 'uaqi');
@@ -100,10 +105,30 @@ describe('airQualityModel', () => {
 
   it('identifies cleanest outdoor window and peak smog window on US EPA AQI (lower = cleaner)', () => {
     const forecast: HourlyAirQualityPoint[] = [
-      { dateTime: '2026-11-18T08:00:00Z', aqi: 160, category: 'Unhealthy', dominantPollutant: 'pm25' },
-      { dateTime: '2026-11-18T09:00:00Z', aqi: 150, category: 'Sensitive Risk', dominantPollutant: 'pm25' },
-      { dateTime: '2026-11-18T14:00:00Z', aqi: 54, category: 'Moderate', dominantPollutant: 'pm25' },
-      { dateTime: '2026-11-18T15:00:00Z', aqi: 48, category: 'Excellent', dominantPollutant: 'pm25' },
+      {
+        dateTime: '2026-11-18T08:00:00Z',
+        aqi: 160,
+        category: 'Unhealthy',
+        dominantPollutant: 'pm25',
+      },
+      {
+        dateTime: '2026-11-18T09:00:00Z',
+        aqi: 150,
+        category: 'Sensitive Risk',
+        dominantPollutant: 'pm25',
+      },
+      {
+        dateTime: '2026-11-18T14:00:00Z',
+        aqi: 54,
+        category: 'Moderate',
+        dominantPollutant: 'pm25',
+      },
+      {
+        dateTime: '2026-11-18T15:00:00Z',
+        aqi: 48,
+        category: 'Excellent',
+        dominantPollutant: 'pm25',
+      },
     ];
 
     const windows = analyzeForecastWindows(forecast, [], 'us_epa');

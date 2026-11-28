@@ -33,6 +33,18 @@ export function AqiForecastChart({ forecastWindows }: AqiForecastChartProps) {
           .join(' ')
       : '';
 
+  const chartSummary = [
+    `24-hour ${shortTag} forecast across ${series.length} hourly points.`,
+    forecastWindows.cleanestWindow
+      ? `Cleanest outdoor window: ${forecastWindows.cleanestWindow.label} (${shortTag} ${forecastWindows.cleanestWindow.avgAqi}).`
+      : '',
+    forecastWindows.peakSmogWindow
+      ? `Peak smog trap: ${forecastWindows.peakSmogWindow.label} (${shortTag} ${forecastWindows.peakSmogWindow.avgAqi}).`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div className="mt-6 border-t border-slate-100 pt-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -67,6 +79,8 @@ export function AqiForecastChart({ forecastWindows }: AqiForecastChartProps) {
             role="img"
             aria-label="24-hour AQI forecast trend"
           >
+            <title>24-hour air quality forecast trajectory</title>
+            <desc>{chartSummary}</desc>
             <line
               x1={PAD_X}
               y1={yForValue(isUsScale ? 50 : 80)}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { AirQualityOverview } from './components/AirQualityOverview.tsx';
 import { CommunityAdvisorPanel } from './components/CommunityAdvisorPanel.tsx';
@@ -7,9 +7,10 @@ import { HouseholdProfileDrawer } from './components/HouseholdProfileDrawer.tsx'
 import { LocationSearchBar } from './components/LocationSearchBar.tsx';
 import { NeighborhoodMapPanel } from './components/NeighborhoodMapPanel.tsx';
 import { TailoredActionPlan } from './components/TailoredActionPlan.tsx';
+import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import { useAirQualityDashboard } from './hooks/useAirQualityDashboard.ts';
 import { safeFetchJson } from './lib/http.ts';
-import { getPrimaryAqiContext } from './shared/airQualityModel.ts';
+import { getPrimaryAqiContext, type GeoCoordinates } from './shared/airQualityModel.ts';
 
 export default function App() {
   const [mapsApiKey, setMapsApiKey] = useState<string>(
@@ -63,12 +64,20 @@ export default function App() {
     };
   }, [mapsApiKey]);
 
+  const handleMapsAuthFailure = useCallback(() => setMapsAuthFailed(true), []);
+  const handleSelectCoordinates = useCallback(
+    (next: GeoCoordinates) => selectLocation(next),
+    [selectLocation]
+  );
+  const handleOpenProfile = useCallback(() => setIsProfileOpen(true), []);
+  const handleCloseProfile = useCallback(() => setIsProfileOpen(false), []);
+
   const mapsEnabled = Boolean(mapsApiKey) && !mapsAuthFailed;
   const pm25UgM3 = telemetry?.airQuality.pollutants.find((p) => p.code === 'pm25')?.value ?? 12;
   const { metric: primaryAqi, scale: aqiScale } = getPrimaryAqiContext(
     telemetry?.airQuality ?? null
   );
-  const currentUaqi = primaryAqi?.aqi ?? 55;
+  const currentAqi = primaryAqi?.aqi ?? 55;
 
   const content = (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -78,6 +87,12 @@ export default function App() {
       >
         Skip to main content
       </a>
+
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {isLoadingTelemetry
+          ? `Loading air quality data for ${locationLabel}.`
+          : `Showing air quality conditions for ${locationLabel}.`}
+      </div>
 
       {quotaExceeded && (
         <div
@@ -99,7 +114,7 @@ export default function App() {
         </div>
       )}
 
-      <HeaderBar onOpenProfile={() => setIsProfileOpen(true)} />
+      <HeaderBar onOpenProfile={handleOpenProfile} />
 
       <main id="main-content" className="flex-1">
         <LocationSearchBar
@@ -112,42 +127,50 @@ export default function App() {
           onSearchAddress={searchAddress}
         />
 
-        <AirQualityOverview
-          locationLabel={locationLabel}
-          telemetry={telemetry}
-          profile={profile}
-          isLoading={isLoadingTelemetry}
-          error={error}
-          onRetry={reloadTelemetry}
-        />
+        <ErrorBoundary fallbackTitle="Air quality telemetry panel encountered an issue">
+          <AirQualityOverview
+            locationLabel={locationLabel}
+            telemetry={telemetry}
+            profile={profile}
+            isLoading={isLoadingTelemetry}
+            error={error}
+            onRetry={reloadTelemetry}
+          />
+        </ErrorBoundary>
 
-        <TailoredActionPlan
-          profile={profile}
-          pm25UgM3={pm25UgM3}
-          plan={plan}
-          isLoading={isLoadingPlan}
-          error={planError}
-          onRegenerate={regeneratePlan}
-        />
+        <ErrorBoundary fallbackTitle="Family action plan panel encountered an issue">
+          <TailoredActionPlan
+            profile={profile}
+            pm25UgM3={pm25UgM3}
+            plan={plan}
+            isLoading={isLoadingPlan}
+            error={planError}
+            onRegenerate={regeneratePlan}
+          />
+        </ErrorBoundary>
 
-        <NeighborhoodMapPanel
-          center={coords}
-          locationLabel={locationLabel}
-          sanctuaries={telemetry?.sanctuaries ?? []}
-          mapsApiKey={mapsApiKey}
-          mapsEnabled={mapsEnabled}
-          onMapsAuthFailure={() => setMapsAuthFailed(true)}
-          onSelectCoordinates={(next) => selectLocation(next)}
-        />
+        <ErrorBoundary fallbackTitle="Neighborhood map panel encountered an issue">
+          <NeighborhoodMapPanel
+            center={coords}
+            locationLabel={locationLabel}
+            sanctuaries={telemetry?.sanctuaries ?? []}
+            mapsApiKey={mapsApiKey}
+            mapsEnabled={mapsEnabled}
+            onMapsAuthFailure={handleMapsAuthFailure}
+            onSelectCoordinates={handleSelectCoordinates}
+          />
+        </ErrorBoundary>
 
-        <CommunityAdvisorPanel
-          locationLabel={locationLabel}
-          coords={coords}
-          currentUaqi={currentUaqi}
-          aqiScale={aqiScale}
-          pm25UgM3={pm25UgM3}
-          profile={profile}
-        />
+        <ErrorBoundary fallbackTitle="Community advisor panel encountered an issue">
+          <CommunityAdvisorPanel
+            locationLabel={locationLabel}
+            coords={coords}
+            currentAqi={currentAqi}
+            aqiScale={aqiScale}
+            pm25UgM3={pm25UgM3}
+            profile={profile}
+          />
+        </ErrorBoundary>
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
@@ -171,7 +194,7 @@ export default function App() {
       <HouseholdProfileDrawer
         isOpen={isProfileOpen}
         profile={profile}
-        onClose={() => setIsProfileOpen(false)}
+        onClose={handleCloseProfile}
         onSave={updateProfile}
       />
     </div>
@@ -180,7 +203,12 @@ export default function App() {
   if (!mapsEnabled) return content;
 
   return (
-    <APIProvider apiKey={mapsApiKey} libraries={['places', 'marker', 'routes']} language="en">
+    <APIProvider
+      apiKey={mapsApiKey}
+      libraries={['places', 'marker', 'routes']}
+      language="en"
+      onError={handleMapsAuthFailure}
+    >
       {content}
     </APIProvider>
   );

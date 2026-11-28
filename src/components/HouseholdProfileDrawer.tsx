@@ -7,6 +7,7 @@ import type {
   HouseholdProfile,
   SensitiveGroup,
 } from '../shared/airQualityModel.ts';
+import { FormField, SelectField } from './ui/FormField.tsx';
 
 interface HouseholdProfileDrawerProps {
   isOpen: boolean;
@@ -23,25 +24,41 @@ const SENSITIVE_GROUP_OPTIONS: ReadonlyArray<{ id: SensitiveGroup; label: string
   { id: 'athletes', label: 'Outdoor Runners / Cyclists' },
 ];
 
+const COMMUTE_OPTIONS: ReadonlyArray<{ value: CommuteMode; label: string }> = [
+  { value: 'gas_car', label: 'Gasoline / Diesel Car' },
+  { value: 'hybrid_ev', label: 'Hybrid / Electric Vehicle' },
+  { value: 'public_transit', label: 'Public Transit (Rail / Bus)' },
+  { value: 'walk_bike', label: 'Walking / Cycling' },
+];
+
+const HEATING_OPTIONS: ReadonlyArray<{ value: HeatingSource; label: string }> = [
+  { value: 'wood_coal', label: 'Wood Stove / Solid Fuel' },
+  { value: 'natural_gas', label: 'Natural Gas Furnace & Stove' },
+  { value: 'electric_heat_pump', label: 'Electric Heat Pump & Induction' },
+];
+
+const FILTRATION_OPTIONS: ReadonlyArray<{ value: FiltrationLevel; label: string }> = [
+  { value: 'none', label: 'No Active Purifier' },
+  { value: 'diy_merv13', label: 'DIY Box Fan + MERV-13 Filter' },
+  { value: 'hepa_purifier', label: 'True HEPA Air Purifier(s)' },
+];
+
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
-export function HouseholdProfileDrawer({
-  isOpen,
+function HouseholdProfileDialog({
   profile,
   onClose,
   onSave,
-}: HouseholdProfileDrawerProps) {
+}: Omit<HouseholdProfileDrawerProps, 'isOpen'>) {
   const [draft, setDraft] = useState<HouseholdProfile>(profile);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    setDraft(profile);
-  }, [profile, isOpen]);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-  useEffect(() => {
-    if (!isOpen) return;
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
@@ -73,12 +90,11 @@ export function HouseholdProfileDrawer({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
       previousFocusRef.current?.focus();
     };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  }, [onClose]);
 
   const toggleGroup = (group: SensitiveGroup) => {
     setDraft((prev) => ({
@@ -96,18 +112,20 @@ export function HouseholdProfileDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="profile-dialog-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Close household profile panel"
+        onClick={onClose}
+        className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs cursor-default"
+      />
       <div
         ref={dialogRef}
-        className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl border-l border-slate-200"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-dialog-title"
+        className="relative z-10 flex h-full w-full max-w-lg flex-col bg-white shadow-2xl border-l border-slate-200"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <div>
@@ -130,38 +148,29 @@ export function HouseholdProfileDrawer({
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="household-name" className="block text-sm font-medium text-slate-800">
-                Household Label
-              </label>
-              <input
-                id="household-name"
-                type="text"
-                required
-                maxLength={60}
-                value={draft.householdName}
-                onChange={(e) => setDraft({ ...draft, householdName: e.target.value })}
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
-              />
-            </div>
+            <FormField
+              id="household-name"
+              label="Household Label"
+              type="text"
+              required
+              maxLength={60}
+              value={draft.householdName}
+              onChange={(e) => setDraft({ ...draft, householdName: e.target.value })}
+            />
 
-            <div>
-              <label htmlFor="household-size" className="block text-sm font-medium text-slate-800">
-                People in Home
-              </label>
-              <input
-                id="household-size"
-                type="number"
-                min={1}
-                max={20}
-                required
-                value={draft.householdSize}
-                onChange={(e) =>
-                  setDraft({ ...draft, householdSize: Math.max(1, Number(e.target.value) || 1) })
-                }
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none"
-              />
-            </div>
+            <FormField
+              id="household-size"
+              label="People in Home"
+              type="number"
+              min={1}
+              max={20}
+              required
+              value={draft.householdSize}
+              onChange={(e) =>
+                setDraft({ ...draft, householdSize: Math.max(1, Number(e.target.value) || 1) })
+              }
+              className="tabular-nums"
+            />
           </div>
 
           <fieldset>
@@ -194,99 +203,60 @@ export function HouseholdProfileDrawer({
           </fieldset>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="commute-mode" className="block text-sm font-medium text-slate-800">
-                Primary Commute Mode
-              </label>
-              <select
-                id="commute-mode"
-                value={draft.commuteMode}
-                onChange={(e) =>
-                  setDraft({ ...draft, commuteMode: e.target.value as CommuteMode })
-                }
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
-              >
-                <option value="gas_car">Gasoline / Diesel Car</option>
-                <option value="hybrid_ev">Hybrid / Electric Vehicle</option>
-                <option value="public_transit">Public Transit (Rail / Bus)</option>
-                <option value="walk_bike">Walking / Cycling</option>
-              </select>
-            </div>
+            <SelectField
+              id="commute-mode"
+              label="Primary Commute Mode"
+              value={draft.commuteMode}
+              options={COMMUTE_OPTIONS}
+              onValueChange={(commuteMode) => setDraft({ ...draft, commuteMode })}
+            />
 
-            <div>
-              <label htmlFor="commute-km" className="block text-sm font-medium text-slate-800">
-                Daily Round-Trip (km)
-              </label>
-              <input
-                id="commute-km"
-                type="number"
-                min={0}
-                max={300}
-                required
-                value={draft.dailyCommuteKm}
-                onChange={(e) =>
-                  setDraft({ ...draft, dailyCommuteKm: Math.max(0, Number(e.target.value) || 0) })
-                }
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none"
-              />
-            </div>
+            <FormField
+              id="commute-km"
+              label="Daily Round-Trip (km)"
+              type="number"
+              min={0}
+              max={300}
+              required
+              value={draft.dailyCommuteKm}
+              onChange={(e) =>
+                setDraft({ ...draft, dailyCommuteKm: Math.max(0, Number(e.target.value) || 0) })
+              }
+              className="tabular-nums"
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="heating-source" className="block text-sm font-medium text-slate-800">
-                Heating & Cooking Fuel
-              </label>
-              <select
-                id="heating-source"
-                value={draft.heatingSource}
-                onChange={(e) =>
-                  setDraft({ ...draft, heatingSource: e.target.value as HeatingSource })
-                }
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
-              >
-                <option value="wood_coal">Wood Stove / Solid Fuel</option>
-                <option value="natural_gas">Natural Gas Furnace & Stove</option>
-                <option value="electric_heat_pump">Electric Heat Pump & Induction</option>
-              </select>
-            </div>
+            <SelectField
+              id="heating-source"
+              label="Heating & Cooking Fuel"
+              value={draft.heatingSource}
+              options={HEATING_OPTIONS}
+              onValueChange={(heatingSource) => setDraft({ ...draft, heatingSource })}
+            />
 
-            <div>
-              <label htmlFor="filtration-level" className="block text-sm font-medium text-slate-800">
-                Indoor Air Filtration
-              </label>
-              <select
-                id="filtration-level"
-                value={draft.filtrationLevel}
-                onChange={(e) =>
-                  setDraft({ ...draft, filtrationLevel: e.target.value as FiltrationLevel })
-                }
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
-              >
-                <option value="none">No Active Purifier</option>
-                <option value="diy_merv13">DIY Box Fan + MERV-13 Filter</option>
-                <option value="hepa_purifier">True HEPA Air Purifier(s)</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="home-size" className="block text-sm font-medium text-slate-800">
-              Living Space Area (m²)
-            </label>
-            <input
-              id="home-size"
-              type="number"
-              min={15}
-              max={1500}
-              required
-              value={draft.homeSizeSqM}
-              onChange={(e) =>
-                setDraft({ ...draft, homeSizeSqM: Math.max(15, Number(e.target.value) || 80) })
-              }
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none"
+            <SelectField
+              id="filtration-level"
+              label="Indoor Air Filtration"
+              value={draft.filtrationLevel}
+              options={FILTRATION_OPTIONS}
+              onValueChange={(filtrationLevel) => setDraft({ ...draft, filtrationLevel })}
             />
           </div>
+
+          <FormField
+            id="home-size"
+            label="Living Space Area (m²)"
+            type="number"
+            min={15}
+            max={1500}
+            required
+            value={draft.homeSizeSqM}
+            onChange={(e) =>
+              setDraft({ ...draft, homeSizeSqM: Math.max(15, Number(e.target.value) || 80) })
+            }
+            className="tabular-nums"
+          />
 
           <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
             <button
@@ -307,4 +277,14 @@ export function HouseholdProfileDrawer({
       </div>
     </div>
   );
+}
+
+export function HouseholdProfileDrawer({
+  isOpen,
+  profile,
+  onClose,
+  onSave,
+}: HouseholdProfileDrawerProps) {
+  if (!isOpen) return null;
+  return <HouseholdProfileDialog profile={profile} onClose={onClose} onSave={onSave} />;
 }

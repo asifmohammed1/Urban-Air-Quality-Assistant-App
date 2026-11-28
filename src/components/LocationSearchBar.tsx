@@ -1,9 +1,9 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, type FormEvent, type InputHTMLAttributes, type KeyboardEvent } from 'react';
 import { LocateFixed, MapPin, Search, Shuffle } from 'lucide-react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions.ts';
-import { WINTER_SMOG_PRESETS } from '../hooks/useAirQualityDashboard.ts';
 import type { GeoCoordinates } from '../shared/airQualityModel.ts';
+import { WINTER_SMOG_PRESETS } from '../shared/cityPresets.ts';
 
 interface LocationSearchBarProps {
   currentLocationLabel: string;
@@ -16,16 +16,65 @@ interface LocationSearchBarProps {
 }
 
 const LISTBOX_ID = 'location-suggestions-listbox';
+const SEARCH_ERROR_ID = 'location-search-error';
+
+interface SearchInputFieldProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange'
+> {
+  query: string;
+  isLoading: boolean;
+  hasError: boolean;
+  onQueryChange: (val: string) => void;
+}
+
+function SearchInputField({
+  query,
+  isLoading,
+  hasError,
+  onQueryChange,
+  ...inputProps
+}: SearchInputFieldProps) {
+  return (
+    <div className="relative flex items-center">
+      <Search
+        className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400"
+        aria-hidden="true"
+      />
+      <input
+        id="location-search-input"
+        type="text"
+        value={query}
+        onChange={(e) => onQueryChange(e.target.value)}
+        placeholder="Search city (e.g. Hyderabad)..."
+        autoComplete="off"
+        aria-invalid={hasError}
+        aria-describedby={hasError ? SEARCH_ERROR_ID : undefined}
+        className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-9 pr-20 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:bg-white focus:outline-none min-h-10"
+        {...inputProps}
+      />
+      <button
+        type="submit"
+        disabled={isLoading || query.trim().length < 2}
+        className="absolute right-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+      >
+        Check
+      </button>
+    </div>
+  );
+}
 
 function MapsComboboxInput({
   query,
   isLoading,
+  hasError,
   onQueryChange,
   onSelectSuggestion,
   onError,
 }: {
   query: string;
   isLoading: boolean;
+  hasError: boolean;
   onQueryChange: (val: string) => void;
   onSelectSuggestion: (coords: GeoCoordinates, label: string) => void;
   onError: (msg: string) => void;
@@ -76,34 +125,21 @@ function MapsComboboxInput({
 
   return (
     <>
-      <div className="relative flex items-center">
-        <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" aria-hidden="true" />
-        <input
-          id="location-search-input"
-          type="text"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={isOpen}
-          aria-controls={LISTBOX_ID}
-          aria-activedescendant={activeOptionId}
-          value={query}
-          onChange={(e) => {
-            setActiveIndex(-1);
-            onQueryChange(e.target.value);
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder="Search city (e.g. Hyderabad)..."
-          autoComplete="off"
-          className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-9 pr-20 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:bg-white focus:outline-none min-h-10"
-        />
-        <button
-          type="submit"
-          disabled={isLoading || query.trim().length < 2}
-          className="absolute right-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-        >
-          Check
-        </button>
-      </div>
+      <SearchInputField
+        query={query}
+        isLoading={isLoading}
+        hasError={hasError}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={isOpen}
+        aria-controls={LISTBOX_ID}
+        aria-activedescendant={activeOptionId}
+        onQueryChange={(val) => {
+          setActiveIndex(-1);
+          onQueryChange(val);
+        }}
+        onKeyDown={handleKeyDown}
+      />
 
       {isOpen && (
         <ul
@@ -177,11 +213,15 @@ export function LocationSearchBar({
       },
       () => {
         setIsLocating(false);
-        setSearchError('Location permission denied. You can search any city or neighborhood above.');
+        setSearchError(
+          'Location permission denied. You can search any city or neighborhood above.'
+        );
       },
       { enableHighAccuracy: false, timeout: 8000 }
     );
   };
+
+  const hasError = Boolean(searchError);
 
   return (
     <section aria-label="Location selection" className="border-b border-slate-200 bg-white">
@@ -210,6 +250,7 @@ export function LocationSearchBar({
                 <MapsComboboxInput
                   query={query}
                   isLoading={isLoading}
+                  hasError={hasError}
                   onQueryChange={setQuery}
                   onSelectSuggestion={(nextCoords, label) => {
                     setSearchError(null);
@@ -219,28 +260,12 @@ export function LocationSearchBar({
                   onError={setSearchError}
                 />
               ) : (
-                <div className="relative flex items-center">
-                  <Search
-                    className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="location-search-input"
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search city (e.g. Hyderabad)..."
-                    autoComplete="off"
-                    className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-9 pr-20 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:bg-white focus:outline-none min-h-10"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isLoading || query.trim().length < 2}
-                    className="absolute right-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                  >
-                    Check
-                  </button>
-                </div>
+                <SearchInputField
+                  query={query}
+                  isLoading={isLoading}
+                  hasError={hasError}
+                  onQueryChange={setQuery}
+                />
               )}
             </form>
 
@@ -294,7 +319,7 @@ export function LocationSearchBar({
         </div>
 
         {searchError && (
-          <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+          <p id={SEARCH_ERROR_ID} role="alert" className="mt-2 text-xs font-medium text-rose-700">
             {searchError}
           </p>
         )}

@@ -36,8 +36,17 @@ export function TailoredActionPlan({
     <section
       id="action-plan"
       aria-label="Tailored family action plan and direct impact simulator"
+      aria-busy={isLoading}
       className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
     >
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {isLoading
+          ? 'Updating personalized family action plan.'
+          : plan
+            ? `Action plan ready: ${plan.headline}`
+            : ''}
+      </div>
+
       <ImpactSimulatorCard profile={profile} pm25UgM3={pm25UgM3} />
 
       <SectionCard className="mt-6">
@@ -153,7 +162,9 @@ export function TailoredActionPlan({
                         <span aria-hidden="true"> · </span>
                         <span>Indoor Protection</span>
                       </div>
-                      <h3 className="mt-1.5 text-base font-semibold text-slate-900">{hack.title}</h3>
+                      <h3 className="mt-1.5 text-base font-semibold text-slate-900">
+                        {hack.title}
+                      </h3>
                       <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
                         {hack.mechanism}
                       </p>

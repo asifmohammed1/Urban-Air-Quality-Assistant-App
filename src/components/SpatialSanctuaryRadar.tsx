@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Compass } from 'lucide-react';
 import type { CleanSanctuary, GeoCoordinates } from '../shared/airQualityModel.ts';
 import { ExternalLinkAnchor } from './ui/ExternalLinkAnchor.tsx';
@@ -23,6 +23,7 @@ export function SpatialSanctuaryRadar({
   selectedSanctuary,
   onSelectSanctuary,
 }: SpatialSanctuaryRadarProps) {
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const maxRangeMeters = Math.max(4000, ...sanctuaries.map((s) => s.distanceMeters + 300));
   const cosLat = Math.cos((center.lat * Math.PI) / 180) || 1;
 
@@ -40,7 +41,9 @@ export function SpatialSanctuaryRadar({
     }
   };
 
-  const selectedPt = selectedSanctuary ? project(selectedSanctuary.lat, selectedSanctuary.lng) : null;
+  const selectedPt = selectedSanctuary
+    ? project(selectedSanctuary.lat, selectedSanctuary.lng)
+    : null;
 
   return (
     <div className="relative flex h-[420px] w-full flex-col items-center justify-between overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-4">
@@ -62,6 +65,12 @@ export function SpatialSanctuaryRadar({
         role="img"
         aria-label="Radial neighborhood map of nearby clean-air shelters and transit hubs"
       >
+        <title>Spatial Sanctuary Radar for {locationLabel}</title>
+        <desc>
+          Interactive compass showing {sanctuaries.length} nearby indoor shelters and transit hubs
+          within {(maxRangeMeters / 1000).toFixed(1)} kilometers.
+        </desc>
+
         {[0.25, 0.5, 0.75, 1].map((fraction) => {
           const r = MAX_RADIUS_PX * fraction;
           const kmLabel = `${((maxRangeMeters * fraction) / 1000).toFixed(1)} km`;
@@ -82,13 +91,53 @@ export function SpatialSanctuaryRadar({
           );
         })}
 
-        <line x1={CX} y1={CY - MAX_RADIUS_PX - 8} x2={CX} y2={CY + MAX_RADIUS_PX + 8} stroke="#e2e8f0" />
-        <line x1={CX - MAX_RADIUS_PX - 8} y1={CY} x2={CX + MAX_RADIUS_PX + 8} y2={CY} stroke="#e2e8f0" />
+        <line
+          x1={CX}
+          y1={CY - MAX_RADIUS_PX - 8}
+          x2={CX}
+          y2={CY + MAX_RADIUS_PX + 8}
+          stroke="#e2e8f0"
+        />
+        <line
+          x1={CX - MAX_RADIUS_PX - 8}
+          y1={CY}
+          x2={CX + MAX_RADIUS_PX + 8}
+          y2={CY}
+          stroke="#e2e8f0"
+        />
 
-        <text x={CX} y={CY - MAX_RADIUS_PX - 12} textAnchor="middle" className="fill-slate-500 text-[10px] font-semibold">N</text>
-        <text x={CX} y={CY + MAX_RADIUS_PX + 20} textAnchor="middle" className="fill-slate-500 text-[10px] font-semibold">S</text>
-        <text x={CX + MAX_RADIUS_PX + 14} y={CY + 3} textAnchor="middle" className="fill-slate-500 text-[10px] font-semibold">E</text>
-        <text x={CX - MAX_RADIUS_PX - 14} y={CY + 3} textAnchor="middle" className="fill-slate-500 text-[10px] font-semibold">W</text>
+        <text
+          x={CX}
+          y={CY - MAX_RADIUS_PX - 12}
+          textAnchor="middle"
+          className="fill-slate-500 text-[10px] font-semibold"
+        >
+          N
+        </text>
+        <text
+          x={CX}
+          y={CY + MAX_RADIUS_PX + 20}
+          textAnchor="middle"
+          className="fill-slate-500 text-[10px] font-semibold"
+        >
+          S
+        </text>
+        <text
+          x={CX + MAX_RADIUS_PX + 14}
+          y={CY + 3}
+          textAnchor="middle"
+          className="fill-slate-500 text-[10px] font-semibold"
+        >
+          E
+        </text>
+        <text
+          x={CX - MAX_RADIUS_PX - 14}
+          y={CY + 3}
+          textAnchor="middle"
+          className="fill-slate-500 text-[10px] font-semibold"
+        >
+          W
+        </text>
 
         {selectedPt && (
           <line
@@ -105,6 +154,7 @@ export function SpatialSanctuaryRadar({
         {sanctuaries.map((s) => {
           const pt = project(s.lat, s.lng);
           const isSel = selectedSanctuary?.id === s.id;
+          const isFocused = focusedId === s.id;
           return (
             <g
               key={s.id}
@@ -114,8 +164,20 @@ export function SpatialSanctuaryRadar({
               aria-pressed={isSel}
               onClick={() => onSelectSanctuary(s)}
               onKeyDown={(e) => handleDotKeyDown(e, s)}
+              onFocus={() => setFocusedId(s.id)}
+              onBlur={() => setFocusedId((prev) => (prev === s.id ? null : prev))}
               className="cursor-pointer focus:outline-none"
             >
+              {isFocused && (
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isSel ? 12 : 10}
+                  fill="none"
+                  stroke="#0f766e"
+                  strokeWidth="2"
+                />
+              )}
               <circle
                 cx={pt.x}
                 cy={pt.y}
@@ -131,7 +193,12 @@ export function SpatialSanctuaryRadar({
         })}
 
         <circle cx={CX} cy={CY} r="7" fill="#0f766e" stroke="#ffffff" strokeWidth="2.5" />
-        <text x={CX} y={CY + 19} textAnchor="middle" className="fill-slate-800 text-[10px] font-semibold">
+        <text
+          x={CX}
+          y={CY + 19}
+          textAnchor="middle"
+          className="fill-slate-800 text-[10px] font-semibold"
+        >
           Active Area
         </text>
       </svg>
@@ -143,7 +210,9 @@ export function SpatialSanctuaryRadar({
             {(selectedSanctuary.distanceMeters / 1000).toFixed(2)} km)
           </span>
         ) : (
-          <span>Select any shelter dot or list item to inspect distance & zero-tailpipe savings.</span>
+          <span>
+            Select any shelter dot or list item to inspect distance & zero-tailpipe savings.
+          </span>
         )}
       </div>
     </div>

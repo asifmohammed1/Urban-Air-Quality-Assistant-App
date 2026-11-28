@@ -22,7 +22,7 @@ export const actionPlanRequestSchema = z.object({
   locationName: z.string().trim().min(1).max(160),
   coordinates: coordinatesSchema,
   householdProfile: householdProfileSchema,
-  currentUaqi: z.number().finite().min(0).max(500),
+  currentAqi: z.number().finite().min(0).max(500),
   aqiScale: z.enum(['uaqi', 'us_epa']).optional(),
   currentCategory: z.string().trim().min(1).max(120),
   dominantPollutant: z.string().trim().min(1).max(40),
@@ -36,12 +36,46 @@ export const actionPlanRequestSchema = z.object({
   temperatureC: z.number().finite().min(-70).max(60),
 });
 
+export const advisorPlanPayloadSchema = z.object({
+  headline: z.string().min(1),
+  winterSmogSummary: z.string().min(1),
+  dailyRoutines: z.array(
+    z.object({
+      timeWindow: z.string().min(1),
+      title: z.string().min(1),
+      guidance: z.string().min(1),
+      emissionImpact: z.string().min(1),
+      exposureImpact: z.string().min(1),
+      priority: z.enum(['critical', 'recommended', 'optional']),
+    })
+  ),
+  indoorHacks: z.array(
+    z.object({
+      title: z.string().min(1),
+      mechanism: z.string().min(1),
+      actionSteps: z.array(z.string().min(1)),
+      directImpact: z.string().min(1),
+      estimatedCostTier: z.enum(['Free', 'Low-Cost', 'Upgrade']),
+    })
+  ),
+  sustainableSwaps: z.array(
+    z.object({
+      currentHabit: z.string().min(1),
+      sustainableAlternative: z.string().min(1),
+      directHealthBenefit: z.string().min(1),
+      emissionReduction: z.string().min(1),
+      feasibilityNote: z.string().min(1),
+    })
+  ),
+  communityAction: z.string().min(1),
+});
+
 export const advisorChatSchema = z.object({
   question: z.string().trim().min(2).max(600),
   locationName: z.string().trim().min(1).max(160),
   coordinates: coordinatesSchema,
   mode: z.enum(['search_policy', 'maps_sanctuaries']),
-  currentUaqi: z.number().finite().min(0).max(500),
+  currentAqi: z.number().finite().min(0).max(500),
   aqiScale: z.enum(['uaqi', 'us_epa']).optional(),
   pm25UgM3: z.number().finite().min(0).max(2000),
   householdSummary: z.string().trim().min(1).max(300),

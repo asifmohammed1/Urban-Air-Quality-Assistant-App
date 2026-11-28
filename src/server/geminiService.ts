@@ -8,6 +8,7 @@ import {
   type GroundedSourceLink,
 } from '../shared/airQualityModel.ts';
 import { buildAdaptiveActionPlan, buildAdaptiveAdvisorAnswer } from '../shared/fallbackAdvisor.ts';
+import { advisorPlanPayloadSchema } from '../shared/validation.ts';
 import { TtlCache } from './cache.ts';
 
 const planCache = new TtlCache<AdvisorPlan>(100, 15 * 60 * 1000);
@@ -24,6 +25,28 @@ function getGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+function extractGroundedSources(
+  chunks: ReadonlyArray<unknown>,
+  kind: 'web' | 'maps'
+): GroundedSourceLink[] {
+  const sources: GroundedSourceLink[] = [];
+  for (const chunk of chunks) {
+    if (!chunk || typeof chunk !== 'object') continue;
+    const record = chunk as Record<string, unknown>;
+    const nested = record[kind];
+    if (!nested || typeof nested !== 'object') continue;
+    const entry = nested as Record<string, unknown>;
+    const rawUri = typeof entry.uri === 'string' ? entry.uri : undefined;
+    const safeUri = sanitizeExternalUrl(rawUri);
+    if (!safeUri) continue;
+    const defaultTitle = kind === 'maps' ? 'View on Google Maps' : safeUri;
+    const title =
+      typeof entry.title === 'string' && entry.title.trim() ? entry.title : defaultTitle;
+    sources.push({ title, uri: safeUri, kind });
+  }
+  return sources;
 }
 
 const ACTION_PLAN_SCHEMA: Schema = {
@@ -43,7 +66,14 @@ const ACTION_PLAN_SCHEMA: Schema = {
           exposureImpact: { type: Type.STRING },
           priority: { type: Type.STRING, enum: ['critical', 'recommended', 'optional'] },
         },
-        required: ['timeWindow', 'title', 'guidance', 'emissionImpact', 'exposureImpact', 'priority'],
+        required: [
+          'timeWindow',
+          'title',
+          'guidance',
+          'emissionImpact',
+          'exposureImpact',
+          'priority',
+        ],
       },
     },
     indoorHacks: {
@@ -92,11 +122,12 @@ const ACTION_PLAN_SCHEMA: Schema = {
   ],
 };
 
+/** Generates a structured, Zod-validated household action plan using Gemini with adaptive fallback. */
 export async function generateHouseholdActionPlan(input: ActionPlanInput): Promise<AdvisorPlan> {
   const activeScale = input.aqiScale ?? 'uaqi';
   const cacheKey = JSON.stringify({
     loc: input.locationName,
-    uaqi: Math.round(input.currentUaqi),
+    aqi: Math.round(input.currentAqi),
     scale: activeScale,
     pm25: Math.round(input.pm25UgM3),
     inv: input.inversionSeverity,
@@ -111,8 +142,8 @@ export async function generateHouseholdActionPlan(input: ActionPlanInput): Promi
 
   const aqiDescription =
     activeScale === 'us_epa'
-      ? `US EPA AQI: ${input.currentUaqi} (${input.currentCategory}) — 0 = good, 500 = hazardous`
-      : `Universal AQI: ${input.currentUaqi} (${input.currentCategory}) — 100 = cleanest, 0 = poorest`;
+      ? `US EPA AQI: ${input.currentAqi} (${input.currentCategory}) — 0 = good, 500 = hazardous`
+      : `Universal AQI: ${input.currentAqi} (${input.currentCategory}) — 100 = cleanest, 0 = poorest`;
 
   const prompt = [
     'You are ClearHearth, an environmental health & low-emission family advisor specializing in winter smog.',
@@ -139,8 +170,13 @@ export async function generateHouseholdActionPlan(input: ActionPlanInput): Promi
     const rawText = (response.text ?? '').trim();
     if (!rawText) return buildAdaptiveActionPlan(input);
 
-    const parsed = JSON.parse(rawText) as Omit<AdvisorPlan, 'generatedAt'>;
-    const result: AdvisorPlan = { ...parsed, generatedAt: new Date().toISOString() };
+    const validated = advisorPlanPayloadSchema.safeParse(JSON.parse(rawText));
+    if (!validated.success) {
+      console.warn('[ClearHearth] Gemini plan failed schema validation; using adaptive fallback.');
+      return buildAdaptiveActionPlan(input);
+    }
+
+    const result: AdvisorPlan = { ...validated.data, generatedAt: new Date().toISOString() };
     planCache.set(cacheKey, result);
     return result;
   } catch (error) {
@@ -151,6 +187,7 @@ export async function generateHouseholdActionPlan(input: ActionPlanInput): Promi
   }
 }
 
+/** Answers family and community air quality questions with Google Search or Google Maps grounding. */
 export async function askAirAdvisor(params: AdvisorQuestionInput): Promise<AdvisorAnswer> {
   const ai = getGeminiClient();
   if (!ai) return buildAdaptiveAdvisorAnswer(params);
@@ -171,36 +208,24 @@ export async function askAirAdvisor(params: AdvisorQuestionInput): Promise<Advis
       });
 
       const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-      const sources: GroundedSourceLink[] = [];
-      for (const chunk of chunks) {
-        const mapsChunk = (chunk as { maps?: { uri?: string; title?: string } }).maps;
-        const safeUri = sanitizeExternalUrl(mapsChunk?.uri);
-        if (safeUri) {
-          sources.push({ title: mapsChunk?.title ?? 'View on Google Maps', uri: safeUri, kind: 'maps' });
-        }
-      }
-
-      return { markdown: response.text ?? buildAdaptiveAdvisorAnswer(params).markdown, sources };
+      return {
+        markdown: response.text ?? buildAdaptiveAdvisorAnswer(params).markdown,
+        sources: extractGroundedSources(chunks, 'maps'),
+      };
     }
 
     const aqiLabel = params.aqiScale === 'us_epa' ? 'US EPA AQI' : 'UAQI';
     const response = await ai.models.generateContent({
       model: 'gemini-4-hydrogen',
-      contents: `Location: ${params.locationName} (${aqiLabel} ${params.currentUaqi}, PM2.5 ${params.pm25UgM3.toFixed(1)} µg/m³). Household: ${params.householdSummary}. Question: ${params.question}. Provide concise, evidence-based guidance for navigating winter smog.`,
+      contents: `Location: ${params.locationName} (${aqiLabel} ${params.currentAqi}, PM2.5 ${params.pm25UgM3.toFixed(1)} µg/m³). Household: ${params.householdSummary}. Question: ${params.question}. Provide concise, evidence-based guidance for navigating winter smog.`,
       config: { tools: [{ googleSearch: {} }] },
     });
 
     const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-    const sources: GroundedSourceLink[] = [];
-    for (const chunk of chunks) {
-      const webChunk = (chunk as { web?: { uri?: string; title?: string } }).web;
-      const safeUri = sanitizeExternalUrl(webChunk?.uri);
-      if (safeUri) {
-        sources.push({ title: webChunk?.title ?? safeUri, uri: safeUri, kind: 'web' });
-      }
-    }
-
-    return { markdown: response.text ?? buildAdaptiveAdvisorAnswer(params).markdown, sources };
+    return {
+      markdown: response.text ?? buildAdaptiveAdvisorAnswer(params).markdown,
+      sources: extractGroundedSources(chunks, 'web'),
+    };
   } catch (error) {
     console.warn(
       `[ClearHearth] Advisor Q&A fallback activated: ${error instanceof Error ? error.message : String(error)}`
@@ -209,6 +234,7 @@ export async function askAirAdvisor(params: AdvisorQuestionInput): Promise<Advis
   }
 }
 
+/** Synthesizes a spoken WAV audio briefing via Gemini TTS, returning null when unavailable. */
 export async function synthesizeBriefingAudio(text: string): Promise<string | null> {
   const ai = getGeminiClient();
   if (!ai) return null;

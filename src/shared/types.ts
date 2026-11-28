@@ -1,9 +1,4 @@
-export type SensitiveGroup =
-  | 'children'
-  | 'elderly'
-  | 'respiratory'
-  | 'pregnant'
-  | 'athletes';
+export type SensitiveGroup = 'children' | 'elderly' | 'respiratory' | 'pregnant' | 'athletes';
 
 export type CommuteMode = 'gas_car' | 'hybrid_ev' | 'public_transit' | 'walk_bike';
 export type HeatingSource = 'wood_coal' | 'natural_gas' | 'electric_heat_pump';
@@ -204,7 +199,7 @@ export interface ActionPlanInput {
   locationName: string;
   coordinates: GeoCoordinates;
   householdProfile: HouseholdProfile;
-  currentUaqi: number;
+  currentAqi: number;
   aqiScale?: AqiScale;
   currentCategory: string;
   dominantPollutant: string;
@@ -234,7 +229,7 @@ export interface AdvisorQuestionInput {
   locationName: string;
   coordinates: GeoCoordinates;
   mode: 'search_policy' | 'maps_sanctuaries';
-  currentUaqi: number;
+  currentAqi: number;
   aqiScale?: AqiScale;
   pm25UgM3: number;
   householdSummary: string;

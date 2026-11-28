@@ -10,12 +10,13 @@ import type {
 import { buildAdaptiveAdvisorAnswer } from '../shared/fallbackAdvisor.ts';
 import { AccessibleTabs, type TabOption } from './ui/AccessibleTabs.tsx';
 import { ExternalLinkAnchor } from './ui/ExternalLinkAnchor.tsx';
+import { SafeMarkdown } from './ui/SafeMarkdown.tsx';
 import { SectionCard } from './ui/SectionCard.tsx';
 
 interface CommunityAdvisorPanelProps {
   locationLabel: string;
   coords: GeoCoordinates;
-  currentUaqi: number;
+  currentAqi: number;
   aqiScale: AqiScale;
   pm25UgM3: number;
   profile: HouseholdProfile;
@@ -24,20 +25,37 @@ interface CommunityAdvisorPanelProps {
 type AdvisorMode = 'search_policy' | 'maps_sanctuaries';
 
 const ADVISOR_TABS: ReadonlyArray<TabOption<AdvisorMode>> = [
-  { id: 'search_policy', label: 'Web & Policy Search', icon: <Globe className="h-3.5 w-3.5" aria-hidden="true" /> },
-  { id: 'maps_sanctuaries', label: 'Maps Sanctuaries', icon: <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> },
+  {
+    id: 'search_policy',
+    label: 'Web & Policy Search',
+    icon: <Globe className="h-3.5 w-3.5" aria-hidden="true" />,
+  },
+  {
+    id: 'maps_sanctuaries',
+    label: 'Maps Sanctuaries',
+    icon: <MapPin className="h-3.5 w-3.5" aria-hidden="true" />,
+  },
 ];
 
 const SUGGESTED_QUESTIONS: ReadonlyArray<{ label: string; mode: AdvisorMode }> = [
-  { label: 'Are there winter smog or wood-burning advisories active here today?', mode: 'search_policy' },
-  { label: 'How should we build a safe DIY box-fan MERV-13 filter for our kids’ bedroom?', mode: 'search_policy' },
-  { label: 'Which nearby indoor libraries or transit hubs are best during peak smog?', mode: 'maps_sanctuaries' },
+  {
+    label: 'Are there winter smog or wood-burning advisories active here today?',
+    mode: 'search_policy',
+  },
+  {
+    label: 'How should we build a safe DIY box-fan MERV-13 filter for our kids’ bedroom?',
+    mode: 'search_policy',
+  },
+  {
+    label: 'Which nearby indoor libraries or transit hubs are best during peak smog?',
+    mode: 'maps_sanctuaries',
+  },
 ];
 
 export function CommunityAdvisorPanel({
   locationLabel,
   coords,
-  currentUaqi,
+  currentAqi,
   aqiScale,
   pm25UgM3,
   profile,
@@ -56,7 +74,7 @@ export function CommunityAdvisorPanel({
       locationName: locationLabel,
       coordinates: coords,
       mode: targetMode,
-      currentUaqi,
+      currentAqi,
       aqiScale,
       pm25UgM3,
       householdSummary,
@@ -93,6 +111,7 @@ export function CommunityAdvisorPanel({
     <section
       id="community-advisor"
       aria-label="Community and household air quality advisor"
+      aria-busy={isLoading}
       className="mx-auto max-w-7xl px-4 py-6 pb-12 sm:px-6 lg:px-8"
     >
       <SectionCard>
@@ -116,11 +135,7 @@ export function CommunityAdvisorPanel({
           />
         </div>
 
-        <div
-          id={`advisor-panel-${mode}`}
-          role="tabpanel"
-          aria-labelledby={`advisor-tab-${mode}`}
-        >
+        <div id={`advisor-panel-${mode}`} role="tabpanel" aria-labelledby={`advisor-tab-${mode}`}>
           <div className="mt-4 flex flex-wrap gap-2">
             {SUGGESTED_QUESTIONS.map((item) => (
               <button
@@ -170,9 +185,7 @@ export function CommunityAdvisorPanel({
               className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-5"
               aria-live="polite"
             >
-              <div className="whitespace-pre-wrap text-sm text-slate-800 leading-relaxed">
-                {answerMarkdown}
-              </div>
+              <SafeMarkdown content={answerMarkdown} />
 
               {sources.length > 0 && (
                 <div className="mt-4 border-t border-slate-200 pt-3">

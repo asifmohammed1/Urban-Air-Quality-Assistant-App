@@ -4,6 +4,13 @@ import {
   assessWinterInversionRisk,
   getPrimaryAqiContext,
 } from '../shared/airQualityModel.ts';
+import {
+  actionPlanRequestSchema,
+  advisorChatSchema,
+  coordinatesSchema,
+  geocodeQuerySchema,
+  ttsRequestSchema,
+} from '../shared/validation.ts';
 import { TtlCache } from './cache.ts';
 import {
   askAirAdvisor,
@@ -21,13 +28,6 @@ import {
   reverseGeocodeCoordinates,
   UpstreamApiError,
 } from './googleMapsService.ts';
-import {
-  actionPlanRequestSchema,
-  advisorChatSchema,
-  coordinatesSchema,
-  geocodeQuerySchema,
-  ttsRequestSchema,
-} from './validation.ts';
 
 const RATE_WINDOW_MS = 60_000;
 const DEFAULT_MAX_REQUESTS_PER_WINDOW = 60;
@@ -36,6 +36,22 @@ export interface ApiRouterOptions {
   maxRequestsPerWindow?: number;
 }
 
+function sendRouteError(
+  res: Response,
+  route: string,
+  error: unknown,
+  fallbackMessage: string
+): void {
+  if (error instanceof UpstreamApiError) {
+    const status = error.status >= 400 && error.status < 600 ? error.status : 502;
+    res.status(status).json({ error: error.message, isQuotaExceeded: error.isQuotaExceeded });
+    return;
+  }
+  console.error(`[ClearHearth] ${route} error:`, error);
+  res.status(500).json({ error: fallbackMessage, isQuotaExceeded: false });
+}
+
+/** Creates the Express API router with bounded sliding-window rate limiting and Zod validation. */
 export function createApiRouter(options: ApiRouterOptions = {}): express.Router {
   const router = express.Router();
   const maxRequests = options.maxRequestsPerWindow ?? DEFAULT_MAX_REQUESTS_PER_WINDOW;
@@ -58,6 +74,10 @@ export function createApiRouter(options: ApiRouterOptions = {}): express.Router 
   };
 
   router.use(rateLimitMiddleware);
+
+  router.get('/health', (_req: Request, res: Response) => {
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
 
   router.get('/config/maps', (_req: Request, res: Response) => {
     res.json({ apiKey: getMapsApiKey() });
@@ -86,31 +106,20 @@ export function createApiRouter(options: ApiRouterOptions = {}): express.Router 
         scale: currentScale,
       }));
 
-      const inversionRisk = assessWinterInversionRisk(weather, airQuality);
-      const forecastWindows = analyzeForecastWindows(
-        aqForecastBundle.points,
-        wxForecast,
-        aqForecastBundle.scale
-      );
-
       res.json({
         resolvedAddress,
         airQuality,
         weather,
-        inversionRisk,
-        forecastWindows,
+        inversionRisk: assessWinterInversionRisk(weather, airQuality),
+        forecastWindows: analyzeForecastWindows(
+          aqForecastBundle.points,
+          wxForecast,
+          aqForecastBundle.scale
+        ),
         sanctuaries,
       });
     } catch (error) {
-      if (error instanceof UpstreamApiError) {
-        res.status(error.status >= 400 && error.status < 600 ? error.status : 502).json({
-          error: error.message,
-          isQuotaExceeded: error.isQuotaExceeded,
-        });
-        return;
-      }
-      console.error('[ClearHearth] /api/environment error:', error);
-      res.status(500).json({ error: 'Unable to fetch environmental telemetry.', isQuotaExceeded: false });
+      sendRouteError(res, '/api/environment', error, 'Unable to fetch environmental telemetry.');
     }
   });
 
@@ -129,15 +138,7 @@ export function createApiRouter(options: ApiRouterOptions = {}): express.Router 
       }
       res.json(location);
     } catch (error) {
-      if (error instanceof UpstreamApiError) {
-        res.status(error.status).json({
-          error: error.message,
-          isQuotaExceeded: error.isQuotaExceeded,
-        });
-        return;
-      }
-      console.error('[ClearHearth] /api/geocode error:', error);
-      res.status(500).json({ error: 'Geocoding request failed.' });
+      sendRouteError(res, '/api/geocode', error, 'Geocoding request failed.');
     }
   });
 
@@ -149,11 +150,9 @@ export function createApiRouter(options: ApiRouterOptions = {}): express.Router 
     }
 
     try {
-      const plan = await generateHouseholdActionPlan(parsed.data);
-      res.json(plan);
+      res.json(await generateHouseholdActionPlan(parsed.data));
     } catch (error) {
-      console.error('[ClearHearth] /api/advisor/plan error:', error);
-      res.status(500).json({ error: 'Unable to generate household action plan.' });
+      sendRouteError(res, '/api/advisor/plan', error, 'Unable to generate household action plan.');
     }
   });
 
@@ -165,11 +164,9 @@ export function createApiRouter(options: ApiRouterOptions = {}): express.Router 
     }
 
     try {
-      const answer = await askAirAdvisor(parsed.data);
-      res.json(answer);
+      res.json(await askAirAdvisor(parsed.data));
     } catch (error) {
-      console.error('[ClearHearth] /api/advisor/ask error:', error);
-      res.status(500).json({ error: 'Advisor query failed.' });
+      sendRouteError(res, '/api/advisor/ask', error, 'Advisor query failed.');
     }
   });
 
@@ -190,6 +187,10 @@ export function createApiRouter(options: ApiRouterOptions = {}): express.Router 
     } catch {
       res.json({ fallbackSpeech: true, text: parsed.data.text });
     }
+  });
+
+  router.use((_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   return router;

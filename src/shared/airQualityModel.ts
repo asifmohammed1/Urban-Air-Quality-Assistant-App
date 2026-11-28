@@ -44,7 +44,8 @@ const US_EPA_BANDS: Array<{ max: number; info: AqiSeverityInfo }> = [
     info: {
       level: 'Sensitive Risk',
       hex: '#c2410c',
-      maskAdvice: 'Wear a well-fitted KN95/N95 mask outdoors for sensitive groups and limit outdoor cardio.',
+      maskAdvice:
+        'Wear a well-fitted KN95/N95 mask outdoors for sensitive groups and limit outdoor cardio.',
     },
   },
   {
@@ -60,7 +61,8 @@ const US_EPA_BANDS: Array<{ max: number; info: AqiSeverityInfo }> = [
     info: {
       level: 'Severe',
       hex: '#991b1b',
-      maskAdvice: 'Hazardous smog: stay indoors with active HEPA filtration and use N95 masks if travel is unavoidable.',
+      maskAdvice:
+        'Hazardous smog: stay indoors with active HEPA filtration and use N95 masks if travel is unavoidable.',
     },
   },
 ];
@@ -87,7 +89,8 @@ const UAQI_BANDS: Array<{ min: number; info: AqiSeverityInfo }> = [
     info: {
       level: 'Sensitive Risk',
       hex: '#b45309',
-      maskAdvice: 'Moderate winter haze; consider KN95/N95 for children, elderly, and asthma-prone commuters.',
+      maskAdvice:
+        'Moderate winter haze; consider KN95/N95 for children, elderly, and asthma-prone commuters.',
     },
   },
   {
@@ -103,7 +106,8 @@ const UAQI_BANDS: Array<{ min: number; info: AqiSeverityInfo }> = [
     info: {
       level: 'Severe',
       hex: '#991b1b',
-      maskAdvice: 'Severe smog alert: avoid outdoor exertion, seal drafts, and filter indoor air continuously.',
+      maskAdvice:
+        'Severe smog alert: avoid outdoor exertion, seal drafts, and filter indoor air continuously.',
     },
   },
 ];
@@ -111,14 +115,13 @@ const UAQI_BANDS: Array<{ min: number; info: AqiSeverityInfo }> = [
 const INVERSION_SUMMARIES: Record<InversionSeverity, string> = {
   Severe:
     'Strong winter inversion trap: stagnant cold air under high pressure is locking exhaust and heating particles near ground level.',
-  High:
-    'Elevated trapping risk: weak surface winds and cool air are slowing pollution dispersion until midday warming.',
+  High: 'Elevated trapping risk: weak surface winds and cool air are slowing pollution dispersion until midday warming.',
   Moderate:
     'Moderate dispersion: pollutants may pool during evening rush hour and calm overnight cooling.',
-  Low:
-    'Favorable atmospheric mixing: current wind and pressure help disperse urban emissions.',
+  Low: 'Favorable atmospheric mixing: current wind and pressure help disperse urban emissions.',
 };
 
+/** Resolves the primary AQI metric and its active scale (Universal AQI vs. US EPA AQI). */
 export function getPrimaryAqiContext(airQuality: AirQualitySnapshot | null): {
   metric: AqiIndexMetric | null;
   scale: AqiScale;
@@ -129,6 +132,7 @@ export function getPrimaryAqiContext(airQuality: AirQualitySnapshot | null): {
   return { metric, scale };
 }
 
+/** Maps a numeric AQI score to its severity level, color hex, and respiratory mask guidance. */
 export function getAqiSeverityMeta(aqi: number, useUsScale = false): AqiSeverityInfo {
   if (useUsScale) {
     return (US_EPA_BANDS.find((b) => aqi <= b.max) ?? US_EPA_BANDS[US_EPA_BANDS.length - 1]).info;
@@ -136,6 +140,7 @@ export function getAqiSeverityMeta(aqi: number, useUsScale = false): AqiSeverity
   return (UAQI_BANDS.find((b) => aqi >= b.min) ?? UAQI_BANDS[UAQI_BANDS.length - 1]).info;
 }
 
+/** Scores winter thermal inversion trapping risk (0-100) from wind, pressure, temperature, humidity, and PM2.5. */
 export function assessWinterInversionRisk(
   weather: WeatherSnapshot | null,
   airQuality: AirQualitySnapshot | null
@@ -145,7 +150,8 @@ export function assessWinterInversionRisk(
       severity: 'Moderate',
       score: 45,
       factors: ['Meteorological telemetry unavailable; using baseline urban dispersion estimate.'],
-      summary: 'Monitor wind speed and evening cooling, which frequently trap winter PM2.5 near street level.',
+      summary:
+        'Monitor wind speed and evening cooling, which frequently trap winter PM2.5 near street level.',
     };
   }
 
@@ -154,33 +160,49 @@ export function assessWinterInversionRisk(
 
   if (weather.windSpeedKmh < 6) {
     score += 35;
-    factors.push(`Stagnant wind (${weather.windSpeedKmh.toFixed(1)} km/h) prevents horizontal smog dispersion.`);
+    factors.push(
+      `Stagnant wind (${weather.windSpeedKmh.toFixed(1)} km/h) prevents horizontal smog dispersion.`
+    );
   } else if (weather.windSpeedKmh < 12) {
     score += 20;
-    factors.push(`Light breeze (${weather.windSpeedKmh.toFixed(1)} km/h) allows partial urban plume accumulation.`);
+    factors.push(
+      `Light breeze (${weather.windSpeedKmh.toFixed(1)} km/h) allows partial urban plume accumulation.`
+    );
   } else {
-    factors.push(`Active wind (${weather.windSpeedKmh.toFixed(1)} km/h) helps ventilate street canyons.`);
+    factors.push(
+      `Active wind (${weather.windSpeedKmh.toFixed(1)} km/h) helps ventilate street canyons.`
+    );
   }
 
   if (weather.pressureHpa >= 1022) {
     score += 25;
-    factors.push(`High pressure (${Math.round(weather.pressureHpa)} hPa) suppresses vertical air mixing.`);
+    factors.push(
+      `High pressure (${Math.round(weather.pressureHpa)} hPa) suppresses vertical air mixing.`
+    );
   } else if (weather.pressureHpa >= 1016) {
     score += 12;
-    factors.push(`Elevated pressure (${Math.round(weather.pressureHpa)} hPa) slightly caps atmospheric mixing.`);
+    factors.push(
+      `Elevated pressure (${Math.round(weather.pressureHpa)} hPa) slightly caps atmospheric mixing.`
+    );
   }
 
   if (weather.temperatureC <= 5) {
     score += 20;
-    factors.push(`Cold surface air (${weather.temperatureC.toFixed(1)}°C) intensifies evening thermal inversion & heating emissions.`);
+    factors.push(
+      `Cold surface air (${weather.temperatureC.toFixed(1)}°C) intensifies evening thermal inversion & heating emissions.`
+    );
   } else if (weather.temperatureC <= 13) {
     score += 10;
-    factors.push(`Cool boundary layer (${weather.temperatureC.toFixed(1)}°C) slows morning inversion breakup.`);
+    factors.push(
+      `Cool boundary layer (${weather.temperatureC.toFixed(1)}°C) slows morning inversion breakup.`
+    );
   }
 
   if (weather.relativeHumidity >= 75) {
     score += 10;
-    factors.push(`High humidity (${weather.relativeHumidity}%) promotes hygroscopic particle growth and haze.`);
+    factors.push(
+      `High humidity (${weather.relativeHumidity}%) promotes hygroscopic particle growth and haze.`
+    );
   }
 
   const pm25 = airQuality?.pollutants.find((p) => p.code === 'pm25')?.value ?? 0;
@@ -191,7 +213,13 @@ export function assessWinterInversionRisk(
 
   const boundedScore = Math.min(100, Math.max(0, score));
   const severity: InversionSeverity =
-    boundedScore >= 75 ? 'Severe' : boundedScore >= 52 ? 'High' : boundedScore >= 28 ? 'Moderate' : 'Low';
+    boundedScore >= 75
+      ? 'Severe'
+      : boundedScore >= 52
+        ? 'High'
+        : boundedScore >= 28
+          ? 'Moderate'
+          : 'Low';
 
   return {
     severity,
@@ -207,6 +235,7 @@ function formatHourLabel(iso: string): string {
   return date.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true });
 }
 
+/** Identifies the cleanest 2-hour outdoor window and peak smog risk window across a 24-hour forecast. */
 export function analyzeForecastWindows(
   hourlyAq: HourlyAirQualityPoint[],
   hourlyWeather: HourlyWeatherPoint[],
@@ -266,6 +295,7 @@ export function analyzeForecastWindows(
   };
 }
 
+/** Estimates daily CO2e/NOx avoided and indoor/inhaled PM2.5 reduction from toggled household choices. */
 export function calculateChoiceImpact(
   profile: HouseholdProfile,
   pm25UgM3: number,
@@ -277,8 +307,12 @@ export function calculateChoiceImpact(
 
   if (options.adoptTransitOrWalk) {
     if (profile.commuteMode === 'gas_car') {
-      dailyCo2SavedGrams = Math.round(profile.dailyCommuteKm * CAR_CO2_GRAMS_PER_KM * coldStartMultiplier * 0.68);
-      dailyNoxSavedGrams = Number((profile.dailyCommuteKm * CAR_NOX_GRAMS_PER_KM * coldStartMultiplier * 0.75).toFixed(2));
+      dailyCo2SavedGrams = Math.round(
+        profile.dailyCommuteKm * CAR_CO2_GRAMS_PER_KM * coldStartMultiplier * 0.68
+      );
+      dailyNoxSavedGrams = Number(
+        (profile.dailyCommuteKm * CAR_NOX_GRAMS_PER_KM * coldStartMultiplier * 0.75).toFixed(2)
+      );
     } else if (profile.commuteMode === 'hybrid_ev') {
       dailyCo2SavedGrams = Math.round(profile.dailyCommuteKm * 85 * 0.6);
       dailyNoxSavedGrams = Number((profile.dailyCommuteKm * 0.12 * 0.7).toFixed(2));
@@ -294,14 +328,21 @@ export function calculateChoiceImpact(
 
   let reductionFactor = 0;
   if (options.adoptTimedVentilationAndFiltration) {
-    reductionFactor += profile.filtrationLevel === 'hepa_purifier' ? 0.58 : profile.filtrationLevel === 'diy_merv13' ? 0.48 : 0.25;
+    reductionFactor +=
+      profile.filtrationLevel === 'hepa_purifier'
+        ? 0.58
+        : profile.filtrationLevel === 'diy_merv13'
+          ? 0.48
+          : 0.25;
   }
   if (options.adoptElectricCookingOrHeating && profile.heatingSource !== 'electric_heat_pump') {
     reductionFactor += 0.18;
   }
 
   const cappedIndoorDrop = Math.min(0.82, reductionFactor);
-  const estimatedIndoorPm25UgM3 = Number(Math.max(1.5, baselineIndoorPm25 * (1 - cappedIndoorDrop)).toFixed(1));
+  const estimatedIndoorPm25UgM3 = Number(
+    Math.max(1.5, baselineIndoorPm25 * (1 - cappedIndoorDrop)).toFixed(1)
+  );
 
   const inhalationReduction =
     (options.adoptTimedVentilationAndFiltration ? 25 : 0) +
@@ -318,6 +359,7 @@ export function calculateChoiceImpact(
   };
 }
 
+/** Estimates walking, transit, and driving times plus CO2e savings for a nearby sanctuary. */
 export function estimateRouteComparison(sanctuary: CleanSanctuary): RouteComparison {
   const km = sanctuary.distanceMeters / 1000;
   const walkMins = Math.max(2, Math.round((km / 4.8) * 60));
@@ -333,6 +375,7 @@ export function estimateRouteComparison(sanctuary: CleanSanctuary): RouteCompari
   };
 }
 
+/** Computes great-circle distance in meters between two geographic coordinates. */
 export function haversineDistanceMeters(a: GeoCoordinates, b: GeoCoordinates): number {
   const earthRadiusMeters = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -344,6 +387,7 @@ export function haversineDistanceMeters(a: GeoCoordinates, b: GeoCoordinates): n
   return Math.round(2 * earthRadiusMeters * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
 }
 
+/** Validates an external URL and permits only http: or https: links to prevent script injection. */
 export function sanitizeExternalUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl) return null;
   try {

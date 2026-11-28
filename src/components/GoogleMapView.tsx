@@ -114,9 +114,24 @@ function RoutePolylineController({
         };
 
         const [transitRes, walkRes, driveRes] = await Promise.allSettled([
-          routesLib.Route.computeRoutes({ origin, destination: destLatLng, travelMode: routesLib.TravelMode.TRANSIT, fields }),
-          routesLib.Route.computeRoutes({ origin, destination: destLatLng, travelMode: routesLib.TravelMode.WALKING, fields }),
-          routesLib.Route.computeRoutes({ origin, destination: destLatLng, travelMode: routesLib.TravelMode.DRIVING, fields }),
+          routesLib.Route.computeRoutes({
+            origin,
+            destination: destLatLng,
+            travelMode: routesLib.TravelMode.TRANSIT,
+            fields,
+          }),
+          routesLib.Route.computeRoutes({
+            origin,
+            destination: destLatLng,
+            travelMode: routesLib.TravelMode.WALKING,
+            fields,
+          }),
+          routesLib.Route.computeRoutes({
+            origin,
+            destination: destLatLng,
+            travelMode: routesLib.TravelMode.DRIVING,
+            fields,
+          }),
         ]);
 
         if (cancelled) return;
@@ -185,7 +200,11 @@ function SanctuaryMarker({
         onClick={onSelect}
         title={sanctuary.name}
       >
-        <Pin background={isSelected ? '#0f766e' : '#1e293b'} borderColor="#ffffff" glyphColor="#ffffff" />
+        <Pin
+          background={isSelected ? '#0f766e' : '#1e293b'}
+          borderColor="#ffffff"
+          glyphColor="#ffffff"
+        />
       </AdvancedMarker>
       {isSelected && marker && (
         <InfoWindow anchor={marker} onCloseClick={onSelect}>

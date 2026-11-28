@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Layers, Navigation } from 'lucide-react';
 import {
   estimateRouteComparison,
@@ -20,6 +20,12 @@ interface NeighborhoodMapPanelProps {
   onSelectCoordinates: (coords: GeoCoordinates) => void;
 }
 
+interface ScopedSelection {
+  coordKey: string;
+  sanctuary: CleanSanctuary | null;
+  comparison: RouteComparison | null;
+}
+
 export function NeighborhoodMapPanel({
   center,
   locationLabel,
@@ -30,18 +36,45 @@ export function NeighborhoodMapPanel({
   onSelectCoordinates,
 }: NeighborhoodMapPanelProps) {
   const [showHeatmap, setShowHeatmap] = useState(true);
-  const [selectedSanctuary, setSelectedSanctuary] = useState<CleanSanctuary | null>(null);
-  const [routeComparison, setRouteComparison] = useState<RouteComparison | null>(null);
+  const coordKey = `${center.lat.toFixed(5)},${center.lng.toFixed(5)}`;
+  const [selection, setSelection] = useState<ScopedSelection>({
+    coordKey,
+    sanctuary: null,
+    comparison: null,
+  });
+
+  const selectedSanctuary = selection.coordKey === coordKey ? selection.sanctuary : null;
+  const routeComparison = selection.coordKey === coordKey ? selection.comparison : null;
 
   const handleSelectSanctuary = (place: CleanSanctuary) => {
-    setSelectedSanctuary((prev) => {
-      const next = prev?.id === place.id ? null : place;
-      if (!mapsEnabled) {
-        setRouteComparison(next ? estimateRouteComparison(next) : null);
-      }
-      return next;
+    setSelection((prev) => {
+      const current = prev.coordKey === coordKey ? prev.sanctuary : null;
+      const next = current?.id === place.id ? null : place;
+      const nextComparison = !mapsEnabled
+        ? next
+          ? estimateRouteComparison(next)
+          : null
+        : prev.coordKey === coordKey
+          ? prev.comparison
+          : null;
+      return {
+        coordKey,
+        sanctuary: next,
+        comparison: next ? nextComparison : null,
+      };
     });
   };
+
+  const handleComparisonReady = useCallback(
+    (comparison: RouteComparison | null) => {
+      setSelection((prev) => ({
+        coordKey,
+        sanctuary: prev.coordKey === coordKey ? prev.sanctuary : null,
+        comparison,
+      }));
+    },
+    [coordKey]
+  );
 
   return (
     <section
@@ -89,7 +122,7 @@ export function NeighborhoodMapPanel({
                 mapsApiKey={mapsApiKey}
                 showHeatmap={showHeatmap}
                 onSelectSanctuary={handleSelectSanctuary}
-                onComparisonReady={setRouteComparison}
+                onComparisonReady={handleComparisonReady}
                 onMapsAuthFailure={onMapsAuthFailure}
                 onSelectCoordinates={onSelectCoordinates}
               />
@@ -173,7 +206,9 @@ export function NeighborhoodMapPanel({
                         <div className="mt-1 font-medium text-sm text-slate-900 truncate">
                           {place.name}
                         </div>
-                        <div className="mt-0.5 text-xs text-slate-600 truncate">{place.address}</div>
+                        <div className="mt-0.5 text-xs text-slate-600 truncate">
+                          {place.address}
+                        </div>
                         <div className="mt-2 flex items-center justify-between text-xs">
                           <span className="text-slate-600">
                             {place.openNow === true

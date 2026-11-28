@@ -1,3 +1,5 @@
+const DEFAULT_HTTP_TIMEOUT_MS = 12_000;
+
 export class HttpFetchError extends Error {
   readonly status: number;
   readonly isQuotaExceeded: boolean;
@@ -10,11 +12,20 @@ export class HttpFetchError extends Error {
   }
 }
 
-export async function safeFetchJson<T>(
-  input: RequestInfo | URL,
-  init?: RequestInit
-): Promise<T> {
-  const response = await fetch(input, init);
+function buildRequestSignal(callerSignal?: AbortSignal | null): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS);
+  if (!callerSignal) return timeoutSignal;
+  return typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([callerSignal, timeoutSignal])
+    : callerSignal;
+}
+
+/** Fetches JSON safely with timeout protection and clear error reporting for non-JSON HTML error pages. */
+export async function safeFetchJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
+  const response = await fetch(input, {
+    ...init,
+    signal: buildRequestSignal(init?.signal),
+  });
   const contentType = response.headers.get('content-type') || '';
   const rawText = await response.text();
 
