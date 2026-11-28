@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import type {
   CommuteMode,
   FiltrationLevel,
@@ -43,8 +44,42 @@ const FILTRATION_OPTIONS: ReadonlyArray<{ value: FiltrationLevel; label: string 
   { value: 'hepa_purifier', label: 'True HEPA Air Purifier(s)' },
 ];
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+function SensitiveGroupsFieldset({
+  selected,
+  onToggle,
+}: {
+  selected: SensitiveGroup[];
+  onToggle: (group: SensitiveGroup) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-slate-800">Vulnerable & Sensitive Groups</legend>
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {SENSITIVE_GROUP_OPTIONS.map((opt) => {
+          const checked = selected.includes(opt.id);
+          return (
+            <label
+              key={opt.id}
+              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm cursor-pointer transition-colors ${
+                checked
+                  ? 'border-teal-700 bg-teal-50/70 text-teal-950 font-medium'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => onToggle(opt.id)}
+                className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+              />
+              <span>{opt.label}</span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
 
 function HouseholdProfileDialog({
   profile,
@@ -53,48 +88,7 @@ function HouseholdProfileDialog({
 }: Omit<HouseholdProfileDrawerProps, 'isOpen'>) {
   const [draft, setDraft] = useState<HouseholdProfile>(profile);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-    const firstInput = dialogRef.current?.querySelector<HTMLElement>('input, button');
-    firstInput?.focus();
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-        return;
-      }
-      if (e.key !== 'Tab' || !dialogRef.current) return;
-
-      const focusables = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      );
-      if (focusables.length === 0) return;
-
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-      previousFocusRef.current?.focus();
-    };
-  }, [onClose]);
+  useFocusTrap(dialogRef, onClose);
 
   const toggleGroup = (group: SensitiveGroup) => {
     setDraft((prev) => ({
@@ -157,7 +151,6 @@ function HouseholdProfileDialog({
               value={draft.householdName}
               onChange={(e) => setDraft({ ...draft, householdName: e.target.value })}
             />
-
             <FormField
               id="household-size"
               label="People in Home"
@@ -173,34 +166,7 @@ function HouseholdProfileDialog({
             />
           </div>
 
-          <fieldset>
-            <legend className="text-sm font-medium text-slate-800">
-              Vulnerable & Sensitive Groups
-            </legend>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {SENSITIVE_GROUP_OPTIONS.map((opt) => {
-                const checked = draft.sensitiveGroups.includes(opt.id);
-                return (
-                  <label
-                    key={opt.id}
-                    className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm cursor-pointer transition-colors ${
-                      checked
-                        ? 'border-teal-700 bg-teal-50/70 text-teal-950 font-medium'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleGroup(opt.id)}
-                      className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
-                    />
-                    <span>{opt.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <SensitiveGroupsFieldset selected={draft.sensitiveGroups} onToggle={toggleGroup} />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SelectField
@@ -210,7 +176,6 @@ function HouseholdProfileDialog({
               options={COMMUTE_OPTIONS}
               onValueChange={(commuteMode) => setDraft({ ...draft, commuteMode })}
             />
-
             <FormField
               id="commute-km"
               label="Daily Round-Trip (km)"
@@ -234,7 +199,6 @@ function HouseholdProfileDialog({
               options={HEATING_OPTIONS}
               onValueChange={(heatingSource) => setDraft({ ...draft, heatingSource })}
             />
-
             <SelectField
               id="filtration-level"
               label="Indoor Air Filtration"

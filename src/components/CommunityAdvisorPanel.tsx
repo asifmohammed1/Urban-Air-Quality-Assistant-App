@@ -52,6 +52,33 @@ const SUGGESTED_QUESTIONS: ReadonlyArray<{ label: string; mode: AdvisorMode }> =
   },
 ];
 
+function AdvisorResponseCard({
+  markdown,
+  sources,
+}: {
+  markdown: string;
+  sources: GroundedSourceLink[];
+}) {
+  return (
+    <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-5" aria-live="polite">
+      <SafeMarkdown content={markdown} />
+
+      {sources.length > 0 && (
+        <div className="mt-4 border-t border-slate-200 pt-3">
+          <h3 className="text-xs font-semibold text-slate-700">Verified Grounding Sources</h3>
+          <ul className="mt-2 flex flex-wrap gap-3">
+            {sources.map((src) => (
+              <li key={`${src.kind}-${src.uri}`}>
+                <ExternalLinkAnchor href={src.uri} label={src.title} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CommunityAdvisorPanel({
   locationLabel,
   coords,
@@ -180,29 +207,7 @@ export function CommunityAdvisorPanel({
             </button>
           </form>
 
-          {answerMarkdown && (
-            <div
-              className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-5"
-              aria-live="polite"
-            >
-              <SafeMarkdown content={answerMarkdown} />
-
-              {sources.length > 0 && (
-                <div className="mt-4 border-t border-slate-200 pt-3">
-                  <h3 className="text-xs font-semibold text-slate-700">
-                    Verified Grounding Sources
-                  </h3>
-                  <ul className="mt-2 flex flex-wrap gap-3">
-                    {sources.map((src) => (
-                      <li key={`${src.kind}-${src.uri}`}>
-                        <ExternalLinkAnchor href={src.uri} label={src.title} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
+          {answerMarkdown && <AdvisorResponseCard markdown={answerMarkdown} sources={sources} />}
         </div>
       </SectionCard>
     </section>

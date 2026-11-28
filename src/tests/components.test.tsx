@@ -134,3 +134,22 @@ describe('HouseholdProfileDrawer', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('AlertBanner', () => {
+  it('renders accessible alert title, message, and triggers recovery button', async () => {
+    const { AlertBanner } = await import('../components/ui/AlertBanner.tsx');
+    const onRetry = vi.fn();
+    render(
+      <AlertBanner
+        title="Connection lost"
+        message="Unable to load data."
+        actionLabel="Try Again"
+        onAction={onRetry}
+      />
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Connection lost');
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});

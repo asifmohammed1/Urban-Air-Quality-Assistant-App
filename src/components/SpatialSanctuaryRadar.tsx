@@ -16,6 +16,136 @@ const CX = SIZE / 2;
 const CY = SIZE / 2;
 const MAX_RADIUS_PX = 158;
 
+function RadarGridRings({ maxRangeMeters }: { maxRangeMeters: number }) {
+  return (
+    <>
+      {[0.25, 0.5, 0.75, 1].map((fraction) => {
+        const r = MAX_RADIUS_PX * fraction;
+        const kmLabel = `${((maxRangeMeters * fraction) / 1000).toFixed(1)} km`;
+        return (
+          <g key={fraction}>
+            <circle
+              cx={CX}
+              cy={CY}
+              r={r}
+              fill="none"
+              stroke="#cbd5e1"
+              strokeDasharray={fraction === 1 ? undefined : '4 4'}
+            />
+            <text x={CX + 4} y={CY - r + 11} className="fill-slate-400 text-[9px] font-mono">
+              {kmLabel}
+            </text>
+          </g>
+        );
+      })}
+      <line
+        x1={CX}
+        y1={CY - MAX_RADIUS_PX - 8}
+        x2={CX}
+        y2={CY + MAX_RADIUS_PX + 8}
+        stroke="#e2e8f0"
+      />
+      <line
+        x1={CX - MAX_RADIUS_PX - 8}
+        y1={CY}
+        x2={CX + MAX_RADIUS_PX + 8}
+        y2={CY}
+        stroke="#e2e8f0"
+      />
+      <text
+        x={CX}
+        y={CY - MAX_RADIUS_PX - 12}
+        textAnchor="middle"
+        className="fill-slate-500 text-[10px] font-semibold"
+      >
+        N
+      </text>
+      <text
+        x={CX}
+        y={CY + MAX_RADIUS_PX + 20}
+        textAnchor="middle"
+        className="fill-slate-500 text-[10px] font-semibold"
+      >
+        S
+      </text>
+      <text
+        x={CX + MAX_RADIUS_PX + 14}
+        y={CY + 3}
+        textAnchor="middle"
+        className="fill-slate-500 text-[10px] font-semibold"
+      >
+        E
+      </text>
+      <text
+        x={CX - MAX_RADIUS_PX - 14}
+        y={CY + 3}
+        textAnchor="middle"
+        className="fill-slate-500 text-[10px] font-semibold"
+      >
+        W
+      </text>
+    </>
+  );
+}
+
+function RadarSanctuaryDot({
+  sanctuary,
+  point,
+  isSelected,
+  isFocused,
+  onSelect,
+  onFocusChange,
+}: {
+  sanctuary: CleanSanctuary;
+  point: { x: number; y: number };
+  isSelected: boolean;
+  isFocused: boolean;
+  onSelect: () => void;
+  onFocusChange: (focused: boolean) => void;
+}) {
+  const handleKeyDown = (e: KeyboardEvent<SVGGElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect();
+    }
+  };
+
+  return (
+    <g
+      tabIndex={0}
+      role="button"
+      aria-label={`Select ${sanctuary.name}, ${(sanctuary.distanceMeters / 1000).toFixed(2)} kilometers away`}
+      aria-pressed={isSelected}
+      onClick={onSelect}
+      onKeyDown={handleKeyDown}
+      onFocus={() => onFocusChange(true)}
+      onBlur={() => onFocusChange(false)}
+      className="cursor-pointer focus:outline-none"
+    >
+      {isFocused && (
+        <circle
+          cx={point.x}
+          cy={point.y}
+          r={isSelected ? 12 : 10}
+          fill="none"
+          stroke="#0f766e"
+          strokeWidth="2"
+        />
+      )}
+      <circle
+        cx={point.x}
+        cy={point.y}
+        r={isSelected ? 7 : 5}
+        fill={isSelected ? '#0f766e' : '#1e293b'}
+        stroke="#ffffff"
+        strokeWidth="2"
+      >
+        <title>{`${sanctuary.name} (${(sanctuary.distanceMeters / 1000).toFixed(2)} km)`}</title>
+      </circle>
+    </g>
+  );
+}
+
 export function SpatialSanctuaryRadar({
   center,
   locationLabel,
@@ -32,13 +162,6 @@ export function SpatialSanctuaryRadar({
     const dyMeters = (lat - center.lat) * 111_320;
     const scale = MAX_RADIUS_PX / maxRangeMeters;
     return { x: CX + dxMeters * scale, y: CY - dyMeters * scale };
-  };
-
-  const handleDotKeyDown = (e: KeyboardEvent<SVGGElement>, sanctuary: CleanSanctuary) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelectSanctuary(sanctuary);
-    }
   };
 
   const selectedPt = selectedSanctuary
@@ -71,73 +194,7 @@ export function SpatialSanctuaryRadar({
           within {(maxRangeMeters / 1000).toFixed(1)} kilometers.
         </desc>
 
-        {[0.25, 0.5, 0.75, 1].map((fraction) => {
-          const r = MAX_RADIUS_PX * fraction;
-          const kmLabel = `${((maxRangeMeters * fraction) / 1000).toFixed(1)} km`;
-          return (
-            <g key={fraction}>
-              <circle
-                cx={CX}
-                cy={CY}
-                r={r}
-                fill="none"
-                stroke="#cbd5e1"
-                strokeDasharray={fraction === 1 ? undefined : '4 4'}
-              />
-              <text x={CX + 4} y={CY - r + 11} className="fill-slate-400 text-[9px] font-mono">
-                {kmLabel}
-              </text>
-            </g>
-          );
-        })}
-
-        <line
-          x1={CX}
-          y1={CY - MAX_RADIUS_PX - 8}
-          x2={CX}
-          y2={CY + MAX_RADIUS_PX + 8}
-          stroke="#e2e8f0"
-        />
-        <line
-          x1={CX - MAX_RADIUS_PX - 8}
-          y1={CY}
-          x2={CX + MAX_RADIUS_PX + 8}
-          y2={CY}
-          stroke="#e2e8f0"
-        />
-
-        <text
-          x={CX}
-          y={CY - MAX_RADIUS_PX - 12}
-          textAnchor="middle"
-          className="fill-slate-500 text-[10px] font-semibold"
-        >
-          N
-        </text>
-        <text
-          x={CX}
-          y={CY + MAX_RADIUS_PX + 20}
-          textAnchor="middle"
-          className="fill-slate-500 text-[10px] font-semibold"
-        >
-          S
-        </text>
-        <text
-          x={CX + MAX_RADIUS_PX + 14}
-          y={CY + 3}
-          textAnchor="middle"
-          className="fill-slate-500 text-[10px] font-semibold"
-        >
-          E
-        </text>
-        <text
-          x={CX - MAX_RADIUS_PX - 14}
-          y={CY + 3}
-          textAnchor="middle"
-          className="fill-slate-500 text-[10px] font-semibold"
-        >
-          W
-        </text>
+        <RadarGridRings maxRangeMeters={maxRangeMeters} />
 
         {selectedPt && (
           <line
@@ -151,46 +208,19 @@ export function SpatialSanctuaryRadar({
           />
         )}
 
-        {sanctuaries.map((s) => {
-          const pt = project(s.lat, s.lng);
-          const isSel = selectedSanctuary?.id === s.id;
-          const isFocused = focusedId === s.id;
-          return (
-            <g
-              key={s.id}
-              tabIndex={0}
-              role="button"
-              aria-label={`Select ${s.name}, ${(s.distanceMeters / 1000).toFixed(2)} kilometers away`}
-              aria-pressed={isSel}
-              onClick={() => onSelectSanctuary(s)}
-              onKeyDown={(e) => handleDotKeyDown(e, s)}
-              onFocus={() => setFocusedId(s.id)}
-              onBlur={() => setFocusedId((prev) => (prev === s.id ? null : prev))}
-              className="cursor-pointer focus:outline-none"
-            >
-              {isFocused && (
-                <circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isSel ? 12 : 10}
-                  fill="none"
-                  stroke="#0f766e"
-                  strokeWidth="2"
-                />
-              )}
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r={isSel ? 7 : 5}
-                fill={isSel ? '#0f766e' : '#1e293b'}
-                stroke="#ffffff"
-                strokeWidth="2"
-              >
-                <title>{`${s.name} (${(s.distanceMeters / 1000).toFixed(2)} km)`}</title>
-              </circle>
-            </g>
-          );
-        })}
+        {sanctuaries.map((s) => (
+          <RadarSanctuaryDot
+            key={s.id}
+            sanctuary={s}
+            point={project(s.lat, s.lng)}
+            isSelected={selectedSanctuary?.id === s.id}
+            isFocused={focusedId === s.id}
+            onSelect={() => onSelectSanctuary(s)}
+            onFocusChange={(focused) =>
+              setFocusedId((prev) => (focused ? s.id : prev === s.id ? null : prev))
+            }
+          />
+        ))}
 
         <circle cx={CX} cy={CY} r="7" fill="#0f766e" stroke="#ffffff" strokeWidth="2.5" />
         <text
